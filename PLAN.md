@@ -1,6 +1,6 @@
 # Tomato Live | Round 2 execution plan
 
-**Scope** Five solo build days for the Python backend and web UI, 21–25 December 2026, IST. Reserve 26 Dec for verification and submission. Local setup has started. No functional requirements have been verified yet. Check a box after verifying the result. Each day, review the code personally, record AI assistance and test evidence, and commit actual progress.
+**Scope** Five solo build days for the Python backend and web UI, 21–25 December 2026, IST. Reserve 26 Dec for verification and submission. Day 1 identity and demo checks passed locally. Public deployment is pending. Check a box after verifying the result. Each day, review the code personally, record AI assistance and test evidence, and commit actual progress.
 
 **Submission target** 26 Dec, 8 PM IST. The supplied dashboard says 27 Dec at 11:59 PM IST. The [public rules, sections 2 and 4](https://acciojob.com/aiopen/rules) say 26 Dec at 11:59 PM IST. Verify the portal before submission and work to the earlier cutoff. Keep the service available through 31 Jan 2027. Links lock on submission.
 
@@ -67,12 +67,12 @@ If time runs short, defer batching and surge first. Protect the required API, wo
 ### Day 1 · 21 Dec · Foundation and live environment
 
 - [x] Initialize local Git, add ignore rules and bootstrap a Python virtual environment with FastAPI, Psycopg and test tooling.
-- [ ] Resolve setup gaps early. The initial environment uses Python 3.11, local PostgreSQL lacks PostGIS and Docker was unavailable. Check the target Python 3.12 container and spatial database. Arrange authenticated GitHub and hosting access.
-- [ ] Serve the responsive UI shell, demo session controls and navigation at /. Verify /docs remains available.
+- [ ] Arrange authenticated GitHub and hosting access. Python 3.12 and PostGIS now run locally in Docker.
+- [x] Serve the responsive UI shell, demo session controls and navigation at /. Verify /docs remains available.
 - [ ] Create a fresh public GitHub repo after unlock. Start with ignore rules, secret placeholders in .env.example, README.md, ARCHITECTURE.md and the AI usage log. Keep credentials and test signing values out of history.
-- [ ] Set up pyproject.toml and uv.lock, Alembic migrations, a local PostGIS database with Docker Compose, a Python Dockerfile and CI. Run Ruff, mypy and pytest with pytest-asyncio and HTTPX. Split modules by auth, orders, payments, locations, dispatch, tracking, support and evaluation.
+- [x] Set up pip and requirements.txt, Alembic migrations, a local PostGIS database with Docker Compose, a Python Dockerfile and CI. Run Ruff, mypy and pytest with pytest-asyncio and HTTPX. Split modules by auth, orders, payments, locations, dispatch, tracking, support and evaluation.
 - [ ] Deploy a minimal service with health and readiness checks, request IDs and redacted logs. Verify HTTPS, database persistence, spatial extension, worker heartbeat and an unbuffered stream through the public proxy.
-- [ ] Implement M1 JWT verification, role and resource checks, consistent errors, /docs and evaluation actors. Provision admin privately. Document test token acquisition without publishing credentials.
+- [x] Implement M1 JWT verification, role and resource checks, consistent errors, /docs and evaluation actors. Provision admin privately. Document test token acquisition without publishing credentials.
 
 **Exit test** From a clean client, provision all three test roles, inspect docs, verify missing JWT, wrong role, cross-account access, malformed body and a disabled evaluation flag. Confirm the live deployment uses the enabled flag.
 
@@ -203,4 +203,4 @@ Exact fixture and payment shapes, with example values replacing placeholders. Th
 - [ ] Prepare exactly three lines within 600 characters covering the implemented flow, concurrency guarantee and measured live evidence. Verify both URLs and only attest to work personally understood before locking the submission.
 - [ ] Rehearse one 20-minute walkthrough with camera and mic ready. Spend 3 minutes on architecture, 5 on a live order, 5 on locks and expiry, 3 on location scaling and SSE, 2 on grounded support and 2 on a real bug and AI review. Be able to point to the SQL and tests behind each claim.
 
-**Resume Day 1** Verify the database and hosting setup, then build the health check, UI shell and auth. Record actual test results separately from this schedule.
+**Day 1 local evidence** Python 3.12, PostGIS 16-3.5 image, Alembic upgrade, Docker Compose startup, readiness check, 10 API tests, Ruff, mypy and Chrome at 1280 and 390 pixels passed. CI is configured. Public GitHub, hosted checks and personal review remain pending. Verify worker heartbeat and proxy streaming when the worker and SSE are implemented on Days 3 and 4.

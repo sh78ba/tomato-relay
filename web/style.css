@@ -1,0 +1,41 @@
+*{box-sizing:border-box}
+:root{color:#222521;background:#fcfbf8;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body,h1,h2,p{margin:0}
+header{border-bottom:1px solid #e7e5df;background:white}
+nav,main{width:min(1100px,90%);margin:auto}
+nav,.links,.brand,.heading,.label,.role{display:flex;align-items:center}
+nav,.heading{justify-content:space-between}
+nav{height:78px}
+.brand{font-size:24px;font-weight:850;letter-spacing:-1px;gap:6px}
+.brand span,em,#reset{color:#df3527}
+.links{gap:26px;font-size:14px;font-weight:600}
+a{color:inherit;text-decoration:none}
+#health{color:#646962;font-size:13px}
+#health:before,i{content:"";display:inline-block;width:8px;height:8px;border-radius:100%;margin-right:8px;background:currentColor}
+#health.up{color:#18784e}
+.hero{display:grid;grid-template-columns:1fr 1.08fr;gap:5%;align-items:center;padding:58px 0 48px}
+.label{font-size:11px;font-weight:800;color:#bf3528;letter-spacing:1.7px}
+h1{font-size:clamp(48px,5.6vw,78px);letter-spacing:-.065em;line-height:1.01;margin:19px 0}
+em{font-style:normal}
+p{line-height:1.55;color:#666961;max-width:445px;font-size:17px}
+button{cursor:pointer;font:inherit;font-weight:650;transition:transform .15s}
+button:enabled:hover{transform:translateY(-2px)}
+button:disabled{cursor:default}
+#start{margin-top:25px;background:#df3527;color:white;border:0;padding:15px 23px;border-radius:13px}
+b{padding-left:22px;font-size:18px}
+.map{position:relative;overflow:hidden;border-radius:28px;border:1px solid #e6dbc5}
+.map svg{display:block;width:100%}
+small{position:absolute;bottom:13px;right:14px;font-size:11px;border-radius:20px;padding:6px 11px;background:#fffef4}
+.roles{border-top:1px solid #e3e3db;padding:28px 0}
+h2{letter-spacing:-1px}
+#reset{background:none;border:0;font-size:14px}
+#cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:18px 0}
+.role{background:white;border:1px solid #dfdfd7;border-radius:17px;padding:21px;text-align:left;gap:15px;color:inherit}
+.role.active{border-color:#df3527;box-shadow:0 0 0 1px #df3527}
+.role svg{background:#ffebe5;color:#d43925;padding:11px;width:46px;height:46px;border-radius:14px}
+.role:nth-child(2) svg{background:#fff2cc;color:#995b14}
+.role:nth-child(3) svg{background:#dff3e8;color:#19744a}
+.role span{margin-left:auto}
+.role small{display:block;position:static;background:none;padding:5px 0 0;color:#73746f;font-size:13px;font-weight:400}
+#notice{font-size:14px;max-width:none;overflow-wrap:anywhere}
+@media(max-width:780px){.hero,#cards{grid-template-columns:1fr}.hero{gap:26px;padding:32px 0}.map{max-height:270px}.links{gap:10px}.brand{font-size:19px}.brand svg{width:28px}#health{font-size:11px}.links a{font-size:12px}.role{padding:15px}}

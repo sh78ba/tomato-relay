@@ -1,10 +1,38 @@
+# Local credentials and configuration
 .env*
 !.env.example
-.venv/
-.pg*/
-*.log
+*.pem
+*.key
+*.p12
+*.pfx
+.pgpass
+
+# Python environments, builds and caches
+.venv*/
+venv/
 __pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
 .pytest_cache/
 .ruff_cache/
-.DS_Store
+.mypy_cache/
+.cache/
+
+# Local PostgreSQL cluster and runtime files
+.pg*/
 .s.PGSQL*
+*.log
+
+# Test output
+.coverage
+.coverage.*
+htmlcov/
+playwright-report/
+test-results/
+
+# Local editor and OS files
+.DS_Store
+.idea/
+.vscode/

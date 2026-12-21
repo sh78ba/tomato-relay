@@ -1,0 +1,11 @@
+*
+!app/
+!app/*.py
+!web/
+!web/*
+!migrations/
+!migrations/*.py
+!migrations/versions/
+!migrations/versions/*.py
+!alembic.ini
+!requirements.txt

@@ -1,0 +1,60 @@
+# Tomato Live
+
+A food delivery backend with a browser demo. Day 1 implements identity, evaluation fixtures and the local deployment. The route illustration is static. Orders, payments, dispatch, location ingestion, live tracking and AI support are pending. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
+
+## Start locally
+
+Install Docker with Compose and Python 3. Run these commands from the project root.
+
+```sh
+python3 setup_env.py
+docker compose up --build -d --wait
+curl -fsS http://localhost:8000/ready
+```
+
+Run setup only once. It creates a private .env with random local credentials and enables the sandbox. See [.env.example](.env.example) for settings. If .env exists, keep it and skip the first command. The database runs on localhost port 55439. The image uses amd64 emulation on Apple Silicon. Stop with `docker compose down`. The named database volume persists.
+
+Open [the demo](http://localhost:8000/) and click **Start demo**. Select each role to verify the account with the API. Ending a session clears in-memory browser credentials. Tokens expire after four hours and demo actor rows remain in PostgreSQL.
+
+## Test logins and API
+
+[Swagger UI](http://localhost:8000/docs) provides interactive requests. Create isolated customer, rider and restaurant test logins with this request.
+
+```sh
+curl -sS http://localhost:8000/api/eval/actors \
+  -H 'Content-Type: application/json' \
+  -d '{"riders":1,"restaurants":1,"customers":1,"near":{"lat":12.97,"lng":77.59},"rider_capacity":2}'
+```
+
+Copy one returned token into **Authorize** and try GET /api/me. GET /api/actors/{role}/{actor_id} requires both fields to match the caller. Try the restaurant ID with the rider token to see a 403. GET /api/admin/actors returns counts for admins. Generate a private test admin with `docker compose exec api python -m app.auth`. Each invocation adds an admin. Keep all tokens private.
+
+GET /health checks process liveness. GET /ready checks database connectivity, PostGIS and the actors table. API errors include error.code, error.message and request_id matching the X-Request-ID header.
+
+## Development checks
+
+With the local database running and Python 3.12 installed, run these commands from the project root. The Docker build installs only the application section of requirements.txt. Keep the development tools below the `# Development only` marker. Use a dedicated development database because tests insert demo fixtures.
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m alembic upgrade head
+python -m ruff check --select E4,E7,E9,F,I,UP --target-version py312 app migrations tests setup_env.py
+python -m mypy app
+python -m pytest -q -o asyncio_default_fixture_loop_scope=function
+python -m playwright install chromium
+python tests/browser.py
+```
+
+The browser test expects a running local API with evaluation enabled. Set BROWSER_CHANNEL=chrome to use installed Chrome. CI runs lint, type checking, migrations and API tests.
+
+## Deployment
+
+Build the Dockerfile and run one persistent service connected to an isolated PostgreSQL database with PostGIS enabled. Provide DATABASE_URL as a postgresql:// URL, JWT_SECRET as a random secret of at least 32 characters and ENABLE_EVAL=true on the competition deployment. Keep evaluation disabled elsewhere. The hook is public when enabled. Use only synthetic data. Store the future payment secret in the hosting environment. The application listens on PORT or 8000 and runs Alembic before starting. Configure HTTPS and /ready health checks. Verify the browser flow and /docs in incognito after deployment. Public hosting and uptime checks are pending.
+
+## AI usage log
+
+| Stage | Assistance | Verification |
+| --- | --- | --- |
+| Planning | Codex organized the brief and proposed a Python and PostGIS design | Mapped API names and checklist to PLAN.md |
+| Day 1 | Codex drafted the API, migration, UI, container configuration, tests and documentation | Local API tests, Ruff, mypy and two Chrome viewport checks. Personal walkthrough and review pending |

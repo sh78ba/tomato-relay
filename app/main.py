@@ -1,0 +1,125 @@
+import logging
+import os
+import time
+from contextlib import asynccontextmanager
+from pathlib import Path
+from uuid import uuid4
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+from psycopg_pool import AsyncConnectionPool
+from pydantic import BaseModel
+from starlette.exceptions import HTTPException as HTTPError
+
+from .actors import router
+from .auth import secret
+
+WEB = Path(__file__).resolve().parent.parent / "web"
+log = logging.getLogger("uvicorn.error")
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    secret()
+    async with AsyncConnectionPool(
+        os.environ["DATABASE_URL"], min_size=1, max_size=12, open=False, timeout=4
+    ) as pool:
+        await pool.wait(timeout=10)
+        app.state.pool = pool
+        yield
+
+
+class Error(BaseModel):
+    code: str
+    message: str
+
+
+class Envelope(BaseModel):
+    error: Error
+    request_id: str
+
+
+app = FastAPI(
+    title="Tomato Live",
+    version="0.1.0",
+    lifespan=lifespan,
+    responses={n: {"model": Envelope} for n in [401, 403, 404, 422, 500, 503]},
+)
+app.include_router(router)
+app.mount("/static", StaticFiles(directory=WEB), name="static")
+
+
+def failure(request, status, message):
+    codes = {
+        401: "unauthorized",
+        403: "forbidden",
+        404: "not_found",
+        405: "method_not_allowed",
+        422: "validation_error",
+        500: "internal_error",
+        503: "unavailable",
+    }
+    return JSONResponse(
+        {
+            "error": {"code": codes.get(status, "request_error"), "message": message},
+            "request_id": request.state.uid,
+        },
+        status_code=status,
+        headers={"WWW-Authenticate": "Bearer"} if status == 401 else {},
+    )
+
+
+@app.middleware("http")
+async def trace(request: Request, call_next):
+    request.state.uid = uuid4().hex
+    start = time.monotonic()
+    try:
+        response = await call_next(request)
+    except Exception as exc:
+        log.error("request=%s exception=%s", request.state.uid, type(exc).__name__)
+        response = failure(request, 500, "Internal server error")
+    response.headers["X-Request-ID"] = request.state.uid
+    response.headers["Cache-Control"] = "no-store"
+    log.info(
+        "request=%s method=%s status=%d ms=%.1f",
+        request.state.uid,
+        request.method,
+        response.status_code,
+        (time.monotonic() - start) * 1000,
+    )
+    return response
+
+
+@app.exception_handler(HTTPError)
+async def http_error(request: Request, exc: HTTPError):
+    return failure(request, exc.status_code, exc.detail)
+
+
+@app.exception_handler(RequestValidationError)
+async def invalid(request: Request, exc: RequestValidationError):
+    first = exc.errors()[0]
+    return failure(request, 422, ".".join(map(str, first["loc"])) + " " + first["msg"])
+
+
+@app.get("/", include_in_schema=False)
+async def home():
+    return FileResponse(WEB / "index.html")
+
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/ready")
+async def ready(request: Request):
+    try:
+        async with request.app.state.pool.connection() as db:
+            await db.execute(
+                "SELECT PostGIS_Version(), (SELECT id FROM actors LIMIT 1)"
+            )
+    except Exception:
+        raise HTTPException(503, "Database unavailable") from None
+    return {"status": "ready"}

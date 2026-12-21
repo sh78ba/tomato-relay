@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tomato Live · Dispatch demo</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="/static/demo.js"></script>
+</head>
+<body>
+<header><nav>
+<div class="brand"><svg viewBox="0 0 40 40" width="39" aria-hidden="true"><path fill="#eb392c" d="M20 10C-3 1-4 39 20 38S43 2 20 10"/><path fill="#19794c" d="M20 8Q20 2 26 1L23 8 34 7 25 12 28 18 19 13 10 17 14 11 7 7Z"/></svg>Tomato<span>Live</span></div>
+<div class="links"><span id="health">Connecting</span><a href="/docs">API docs ↗</a></div>
+</nav></header>
+<main>
+<section class="hero">
+<div class="intro">
+<div class="label"><i></i> DISPATCH SANDBOX</div>
+<h1>One delivery.<br><em>Three views.</em></h1>
+<p>Start a demo to create a customer, a restaurant and a rider. Switch roles to check each account’s access.</p>
+<button id="start">Start demo <b>→</b></button>
+</div>
+<div class="map">
+<svg viewBox="0 0 510 335" role="img" aria-label="Illustration of a delivery route from a restaurant to a home">
+<defs>
+<pattern id="blocks" width="146" height="93" patternUnits="userSpaceOnUse" patternTransform="rotate(-22)">
+<rect width="146" height="93" fill="#fffaf0"/>
+<path d="M4 4H80V57H4ZM87 4H142V57H87ZM4 64H142V89H4Z" fill="#eadfc9"/>
+</pattern>
+<filter id="shadow" x="-40%" y="-40%" width="190%" height="190%"><feDropShadow dx="0" dy="4" stdDeviation="4" flood-opacity=".15"/></filter>
+</defs>
+<rect width="510" height="335" fill="url(#blocks)"/>
+<path d="M-10 137L103 91 128 147 10 196ZM330 300L435 255 477 350H349Z" fill="#b6d69f"/>
+<path d="M288 -20Q245 60 330 164T530 192" fill="none" stroke="#a9dbe8" stroke-width="41"/>
+<path d="M-5 315L520 102M55 -5L208 350" fill="none" stroke="ivory" stroke-width="15"/>
+<path d="M91 275L201 230 176 170 307 117 326 164 416 128" stroke="white" stroke-width="12" stroke-linejoin="round" fill="none"/>
+<path d="M91 275L201 230 176 170 307 117 326 164 416 128" stroke="#ec402c" stroke-width="6" stroke-linejoin="round" fill="none"/>
+<g filter="url(#shadow)">
+<g transform="translate(91 275)"><path fill="#262924" d="M0 0Q-50-61 0-65Q50-61 0 0"/><path d="M-13-45H13L10-53H-10ZM-10-42H10V-29H-10Z" fill="white"/><path d="M-3-38H3V-28H-3Z"/></g>
+<g transform="translate(416 128)"><path fill="#ec402c" d="M0 0Q-50-61 0-65Q50-61 0 0"/><path d="M-14-43L0-56 14-43H10V-30H-10V-43Z" fill="white"/><path d="M-3-39H3V-29H-3Z" fill="#ec402c"/></g>
+<g transform="translate(242 143) rotate(-12)">
+<circle r="39" fill="white"/><g fill="#222"><circle cx="-17" cy="12" r="8"/><circle cx="17" cy="12" r="8"/></g>
+<path d="M-25 10Q-24-3-17-3H-5L0 6H6L10-10H7V-15H15L22 4H14L9 12H-9L-13 6Z" fill="#ed3827"/><rect x="-26" y="-22" width="21" height="17" rx="3" fill="#ed3827"/>
+</g></g>
+</svg>
+<small>Illustrative route</small>
+</div></section>
+<section class="roles">
+<div class="heading"><h2>Demo accounts</h2><button id="reset" hidden>End session</button></div>
+<div id="cards"></div>
+<p id="notice" role="status">Start a demo to activate all three accounts.</p>
+</section>
+</main></body></html>
