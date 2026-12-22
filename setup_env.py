@@ -11,3 +11,4 @@ with open(os.open(".env", os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as 
     )
     print(f"JWT_SECRET={token_hex(48)}", file=out)
     print("ENABLE_EVAL=true", file=out)
+    print(f"PAYMENT_WEBHOOK_SECRET={token_hex(32)}", file=out)

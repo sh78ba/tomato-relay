@@ -78,10 +78,12 @@ If time runs short, defer batching and surge first. Protect the required API, wo
 
 ### Day 2 · 22 Dec · Orders and payments
 
-- [ ] Connect customer checkout, simulated payment and the restaurant queue to real order transitions.
-- [ ] Implement M2 creation, authenticated reads, idempotency, transitions, cancellation and event history. Enqueue READY work inside the transaction. HTTP never selects a rider.
-- [ ] Implement M6 raw-body webhook validation and atomic payment recording. Add a local signing helper that reads its secret from the environment.
-- [ ] Deploy and test concurrent duplicate creation, mismatched payloads, unpaid acceptance, invalid jumps, valid payment, replay, cancellation and READY job persistence after restart.
+- [x] Connect customer checkout, simulated payment and the restaurant queue to real order transitions.
+- [x] Implement M2 creation, authenticated reads, idempotency, transitions, cancellation and event history. Enqueue READY work inside the transaction. HTTP never selects a rider.
+- [x] Implement M6 raw-body webhook validation and atomic payment recording. Add a local signing helper that reads its secret from the environment.
+- [x] Deploy locally and test concurrent duplicate creation, mismatched payloads, unpaid acceptance, invalid jumps, valid payment, replay, cancellation and READY job persistence after restart.
+
+- [ ] Repeat on a public hosting environment. Local evidence includes 15 API tests, checkout through READY at two browser widths and two READY jobs preserved across an API restart.
 
 **Exit test** A customer can create one order under retries. Only the owning restaurant can advance the paid order to READY in the normal flow. A forged payment leaves the order unchanged.
 

@@ -1,6 +1,6 @@
 # Tomato Live
 
-A food delivery backend with a browser demo. Day 1 implements identity, evaluation fixtures and the local deployment. The route illustration is static. Orders, payments, dispatch, location ingestion, live tracking and AI support are pending. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
+A food delivery backend with a browser demo. Days 1–2 implement identity, evaluation fixtures, checkout, payments, order transitions and a durable dispatch queue. The route illustration is static. Rider dispatch, location ingestion, live tracking and AI support are pending. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
 
 ## Start locally
 
@@ -30,6 +30,40 @@ Copy one returned token into **Authorize** and try GET /api/me. GET /api/actors/
 
 GET /health checks process liveness. GET /ready checks database connectivity, PostGIS and the actors table. API errors include error.code, error.message and request_id matching the X-Request-ID header.
 
+## Day 2 demo
+
+Click **Start demo**, choose a quantity and destination, then **Place order** and **Simulate payment**. Select **Restaurant** to accept the paid order and mark it ready. Switch to **Customer** to see READY. Refresh reloads the current role's latest 100 orders. The rider view verifies identity only until dispatch is implemented.
+
+Existing Day 1 setups need PAYMENT_WEBHOOK_SECRET in .env. Generate a random local value with `openssl rand -hex 32` and recreate the API container after saving it. Fresh setups generate this automatically. The mock checkout trusts a client quote in paise. Production pricing would require a server-side catalog.
+
+### Order contract
+
+Use the customer token from the fixture and substitute the restaurant UUID. These commands assume BASE=http://localhost:8000 and CUSTOMER_TOKEN and RESTAURANT_ID set in your shell.
+
+```sh
+curl -sS "$BASE/api/orders" -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -H 'Idempotency-Key: checkout-1' -H 'Content-Type: application/json' \
+  -d "{\"restaurant_id\":\"$RESTAURANT_ID\",\"total\":25000,\"dropoff\":{\"lat\":12.978,\"lng\":77.64}}"
+```
+
+- POST /api/orders returns 201. Retrying an identical checkout with the same customer and key returns the original PLACED snapshot. A changed quote or destination returns 409. Use GET /api/orders/{id} for the current state.
+- GET /api/orders lists the caller's customer or restaurant orders. Only the owning customer, restaurant, assigned rider and admins can read an individual order.
+- POST /api/orders/{id}/status takes `{"status":"ACCEPTED"}` or another target. The restaurant advances a paid PLACED order to ACCEPTED then READY. Only an assigned rider can advance READY to PICKED_UP then DELIVERED. Tests seed this assignment until the Day 3 worker is available.
+- Customers may cancel PLACED orders. Restaurants and admins may cancel before pickup. Use CANCELLED as the target. Paid cancellations flag refund_pending for review. No real funds move.
+
+### Payment verification
+
+Set ORDER_ID to the checkout ID. From the project root with the local environment activated, sign the exact bytes you send. Use the order's total for amount and a new event ID for each payment.
+
+```sh
+body=$(printf '{"id":"evt-%s","type":"payment.succeeded","data":{"order_id":"%s","amount":25000}}' "$ORDER_ID" "$ORDER_ID")
+sig=$(printf '%s' "$body" | python -m app.payments)
+curl -sS "$BASE/api/payments/webhook" -H 'Content-Type: application/json' \
+  -H "X-Signature: $sig" --data-binary "$body"
+```
+
+The webhook accepts a timestamp within 300 seconds and verifies HMAC-SHA256 over the Unix timestamp, a dot and the raw body. Invalid signatures return 401. Duplicates, closed orders and amount mismatches return 409. A successful payment records paid_at. The restaurant must still accept the order. The customer-only POST /api/eval/orders/{id}/pay action uses the same verifier with a server-signed event in evaluation mode.
+
 ## Development checks
 
 With the local database running and Python 3.12 installed, run these commands from the project root. The Docker build installs only the application section of requirements.txt. Keep the development tools below the `# Development only` marker. Use a dedicated development database because tests insert demo fixtures.
@@ -50,7 +84,7 @@ The browser test expects a running local API with evaluation enabled. Set BROWSE
 
 ## Deployment
 
-Build the Dockerfile and run one persistent service connected to an isolated PostgreSQL database with PostGIS enabled. Provide DATABASE_URL as a postgresql:// URL, JWT_SECRET as a random secret of at least 32 characters and ENABLE_EVAL=true on the competition deployment. Keep evaluation disabled elsewhere. The hook is public when enabled. Use only synthetic data. Store the future payment secret in the hosting environment. The application listens on PORT or 8000 and runs Alembic before starting. Configure HTTPS and /ready health checks. Verify the browser flow and /docs in incognito after deployment. Public hosting and uptime checks are pending.
+Build the Dockerfile and run one persistent service connected to an isolated PostgreSQL database with PostGIS enabled. Provide DATABASE_URL as a postgresql:// URL, JWT_SECRET as a random secret of at least 32 characters and ENABLE_EVAL=true on the competition deployment. Keep evaluation disabled elsewhere. The hook is public when enabled. Use only synthetic data. Set PAYMENT_WEBHOOK_SECRET to the exact value from the competition dashboard in the hosting environment. The application listens on PORT or 8000 and runs Alembic before starting. Configure HTTPS and /ready health checks. Verify the browser flow and /docs in incognito after deployment. Public hosting and uptime checks are pending.
 
 ## AI usage log
 
@@ -58,3 +92,4 @@ Build the Dockerfile and run one persistent service connected to an isolated Pos
 | --- | --- | --- |
 | Planning | Codex organized the brief and proposed a Python and PostGIS design | Mapped API names and checklist to PLAN.md |
 | Day 1 | Codex drafted the API, migration, UI, container configuration, tests and documentation | Local API tests, Ruff, mypy and two Chrome viewport checks. Personal walkthrough and review pending |
+| Day 2 | Codex implemented checkout, payment verification, transition history, UI and tests | Local concurrency tests, two browser widths and API restart persistence verified. Public deployment pending |

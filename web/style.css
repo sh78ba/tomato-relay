@@ -39,3 +39,16 @@ h2{letter-spacing:-1px}
 .role small{display:block;position:static;background:none;padding:5px 0 0;color:#73746f;font-size:13px;font-weight:400}
 #notice{font-size:14px;max-width:none;overflow-wrap:anywhere}
 @media(max-width:780px){.hero,#cards{grid-template-columns:1fr}.hero{gap:26px;padding:32px 0}.map{max-height:270px}.links{gap:10px}.brand{font-size:19px}.brand svg{width:28px}#health{font-size:11px}.links a{font-size:12px}.role{padding:15px}}
+#workspace{margin-top:26px;border-top:1px solid #dfdfd7;padding:24px 0}
+#checkout:not([hidden]),article{display:flex;align-items:center;gap:16px;flex-wrap:wrap;padding:22px;border-radius:16px;background:#fff1e7;margin-top:18px}
+#workspace p{font-size:14px;margin-top:5px}
+#workspace button,select{border-radius:10px;padding:12px 16px;border:0;font-size:14px}
+#workspace button{background:#db3225;color:white}
+#workspace button:disabled{opacity:.55}
+#workspace .cancel,#workspace #reload{color:#af3026;background:#ffede6}
+#workspace label{font-size:12px;font-weight:600}
+#workspace select{display:block;background:white;margin-top:5px;color:inherit;max-width:100%}
+#workspace article{background:white;border:1px solid #dfdfd7}
+article div,#checkout div{margin-right:auto}
+#workspace #feedback{margin-top:18px;color:#9e3825;max-width:none}
+@media(max-width:640px){article div,#checkout div{width:100%}#workspace article,#checkout:not([hidden]){gap:10px;padding:16px}#checkout label{width:100%}}

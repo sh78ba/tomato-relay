@@ -13,6 +13,7 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as HTTPError
 
+from . import orders, payments
 from .actors import router
 from .auth import secret
 
@@ -43,11 +44,13 @@ class Envelope(BaseModel):
 
 app = FastAPI(
     title="Tomato Live",
-    version="0.1.0",
+    version="0.2.0",
     lifespan=lifespan,
-    responses={n: {"model": Envelope} for n in [401, 403, 404, 422, 500, 503]},
+    responses={n: {"model": Envelope} for n in [401, 403, 404, 409, 422, 500, 503]},
 )
 app.include_router(router)
+app.include_router(orders.router)
+app.include_router(payments.router)
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 
@@ -57,6 +60,7 @@ def failure(request, status, message):
         403: "forbidden",
         404: "not_found",
         405: "method_not_allowed",
+        409: "conflict",
         422: "validation_error",
         500: "internal_error",
         503: "unavailable",
@@ -118,7 +122,7 @@ async def ready(request: Request):
     try:
         async with request.app.state.pool.connection() as db:
             await db.execute(
-                "SELECT PostGIS_Version(), (SELECT id FROM actors LIMIT 1)"
+                "SELECT PostGIS_Version(), (SELECT order_id FROM dispatch_jobs LIMIT 1)"
             )
     except Exception:
         raise HTTPException(503, "Database unavailable") from None
