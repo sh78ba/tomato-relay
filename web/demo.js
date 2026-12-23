@@ -104,6 +104,7 @@ function openWorkspace(role, account, turn) {
       if (turn !== generation) return;
       find('feedback').textContent = orders.length ? '' : 'No orders yet.';
       find('orders').replaceChildren(...orders.map(orderCard));
+      if (customer && orders.length && !trackedId) follow(orders[0].id);
     } catch (error) {
       if (turn === generation) find('feedback').textContent = error.message + ' · Refresh to check the latest status.';
     } finally {
@@ -122,6 +123,15 @@ function openWorkspace(role, account, turn) {
     status.textContent = order.status.replace('_',' ') + ' · ' + payment;
     info.append(title,status);
     card.append(info);
+    if (customer) {
+      const track = document.createElement('button');
+      track.textContent = 'Track';
+      track.onclick = () => {
+        follow(order.id);
+        find('live').scrollIntoView({behavior:'smooth'});
+      };
+      card.append(track);
+    }
     function action(label, target) {
       const button = document.createElement('button');
       button.textContent = label;
@@ -155,10 +165,11 @@ function openWorkspace(role, account, turn) {
     if (pendingCheckout?.body !== body) pendingCheckout = {body, key:crypto.randomUUID()};
     const attempt = pendingCheckout;
     run(async () => {
-      await api('/api/orders', {method:'POST',body,headers:{
+      const created = await api('/api/orders', {method:'POST',body,headers:{
         ...headers,'Content-Type':'application/json','Idempotency-Key':attempt.key
       }});
       if (pendingCheckout === attempt) pendingCheckout = undefined;
+      follow(created.id);
     });
   };
   find('workspace').querySelectorAll('button,select').forEach(control => control.disabled = false);

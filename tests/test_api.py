@@ -119,5 +119,10 @@ def test_admin(client):
             assert response.json()["admin"] >= 1
             metrics = client.get("/api/admin/dispatch", headers=auth(issue(admin)))
             assert metrics.json()["unassigned"] >= 0
+            stats = client.get(
+                "/api/admin/analytics", headers=auth(issue(admin))
+            ).json()
+            assert sum(stats["delay_reasons"].values()) == stats["active_orders"]
+            assert 0 <= stats["available"] <= stats["online"] <= stats["riders"]
         finally:
             conn.execute("DELETE FROM actors WHERE id=%s", (admin.id,))

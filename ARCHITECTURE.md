@@ -81,6 +81,31 @@ Each rider has a single PostGIS geography point and server timestamp on actors. 
 
 At five-second intervals 100 riders produce about 20 writes per second. This is an estimate. Each write updates the spatial index and can contend with a short rider lock. Measure write latency, queue age and the spatial query plan before moving location writes to a dedicated store. The heartbeat fails readiness after 15 seconds without a successful worker iteration. Admin metrics currently aggregate the event history on demand.
 
+## Day 4 tracking and support
+
+```mermaid
+flowchart LR
+    GPS[Rider ping] --> DB[(PostgreSQL)]
+    Update[Order update] --> DB
+    DB -->|NOTIFY after commit| Gateway[Listener per API process]
+    Gateway -->|Wake matching streams| Snap[Customer snapshot]
+    Snap -->|SSE| Browser[Map and timeline]
+    Question --> Auth[Verify customer and ownership]
+    Auth --> Router[Local classifier or provider]
+    Router --> Tools[Scoped read tools]
+    DB --> Tools
+    Tools --> Answer[Server-rendered facts]
+    Tools --> Ops[Delay classifications]
+```
+
+Migration 004 emits only order UUIDs. The actor trigger looks up active assignments through the active load index. Each process holds one dedicated LISTEN connection. Each customer subscription has a single wake-up flag. Slow readers coalesce updates, so a snapshot always reflects current state and intermediate updates may be skipped. Order history remains in order_events. No streaming client holds a pool connection between reads.
+
+The gateway checks ownership before opening a stream, registers before its initial snapshot and rechecks on each refresh. On listener recovery it wakes all local subscribers. A timed refresh covers missed notifications and expires stale GPS even without a ping. Every connection has its own sequence. Reconnect starts from current state. A terminal order hides location and closes the stream. A 15-second network send timeout limits blocked clients.
+
+Tracking and support share a query for order fields, pickup geography, last rider fix and transition times. Haversine distance drives ETA. The map projects the coordinates into Web Mercator and draws a straight line. Geographic distance underestimates detours and does not model traffic.
+
+Support checks ownership before any external request. A local bag-of-words model uses smoothed token frequencies from small example sets. An optional model may choose one of three tool names. Provider text and arguments never enter SQL or set facts. The selected tool runs first, then the remaining tools supply structured evidence. The server formats the response. Admin analytics uses the same delay classifier across active orders, so aggregation cost grows with the active set. The dashboard is a point-in-time view.
+
 ## Planned work
 
-Customer SSE, ETA and grounded support follow on Day 4. Load testing and optional bonuses follow on Day 5.
+Day 5 covers load testing, optional bonuses and release verification.

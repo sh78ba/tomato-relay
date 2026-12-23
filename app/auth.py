@@ -58,6 +58,7 @@ async def current(
             issuer=ISSUER,
             options={"require": ["sub", "exp", "iat", "role"]},
         )
+        request.state.expires = int(claims["exp"])
         actor = Identity(id=claims["sub"], role=claims["role"])
     except (jwt.InvalidTokenError, ValueError, TypeError, OverflowError):
         raise HTTPException(401, "Invalid or expired token") from None

@@ -2,7 +2,7 @@ import asyncio
 import logging
 import os
 import time
-from contextlib import asynccontextmanager, suppress
+from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import uuid4
 
@@ -14,7 +14,7 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import dispatch, orders, payments, riders
+from . import dispatch, orders, payments, riders, support, tracking
 from .actors import router
 from .auth import secret
 
@@ -31,13 +31,17 @@ async def lifespan(app: FastAPI):
         await pool.wait(timeout=10)
         app.state.pool = pool
         app.state.heartbeat = time.monotonic()
-        task = asyncio.create_task(dispatch.worker(app))
+        app.state.gateway = tracking.Gateway()
+        tasks = [
+            asyncio.create_task(dispatch.worker(app)),
+            asyncio.create_task(app.state.gateway.listen()),
+        ]
         try:
             yield
         finally:
-            task.cancel()
-            with suppress(asyncio.CancelledError):
-                await task
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
 
 class Error(BaseModel):
@@ -52,7 +56,7 @@ class Envelope(BaseModel):
 
 app = FastAPI(
     title="Tomato Live",
-    version="0.3.0",
+    version="0.4.0",
     lifespan=lifespan,
     responses={n: {"model": Envelope} for n in [401, 403, 404, 409, 422, 500, 503]},
 )
@@ -60,6 +64,8 @@ app.include_router(router)
 app.include_router(orders.router)
 app.include_router(riders.router)
 app.include_router(payments.router)
+app.include_router(tracking.router)
+app.include_router(support.router)
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
 

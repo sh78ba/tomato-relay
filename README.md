@@ -1,6 +1,6 @@
 # Tomato Live
 
-A food delivery backend with a browser demo. Days 1–3 implement identity, evaluation fixtures, checkout, payments, order transitions, rider GPS ingestion and asynchronous dispatch. The route illustration is static. Customer live tracking and AI support are pending. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
+A food delivery backend with a browser demo. Days 1–4 implement identity, evaluation fixtures, checkout, payments, order transitions, rider GPS ingestion asynchronous dispatch, live customer tracking, tool-based support and admin analytics. The header illustration is static. The interactive tracker opens below the demo after checkout. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
 
 ## Start locally
 
@@ -28,7 +28,7 @@ curl -sS http://localhost:8000/api/eval/actors \
 
 Copy one returned token into **Authorize** and try GET /api/me. GET /api/actors/{role}/{actor_id} requires both fields to match the caller. Try the restaurant ID with the rider token to see a 403. GET /api/admin/actors returns counts for admins. Generate a private test admin with `docker compose exec api python -m app.auth`. Each invocation adds an admin. Keep all tokens private.
 
-GET /health checks process liveness. GET /ready checks database connectivity, PostGIS and the actors table. API errors include error.code, error.message and request_id matching the X-Request-ID header.
+GET /health checks process liveness. GET /ready checks database connectivity, PostGIS, the offers table and worker heartbeat. API errors include error.code, error.message and request_id matching the X-Request-ID header.
 
 ## Delivery demo
 
@@ -85,6 +85,36 @@ curl -sS -X POST "$rider/offers/$OFFER_ID/accept" -H "Authorization: Bearer $RID
 - Use POST /api/orders/{id}/status with the rider token for PICKED_UP then DELIVERED. Delivery or cancellation releases the slot. Pending offers also reserve capacity.
 - GET /api/riders/{id}/dashboard supplies server time, deadlines, online state and active orders for the rider UI. GET /api/admin/dispatch reports unassigned jobs including pending offers, oldest READY age and p95 first-offer seconds for the last hour. The percentile is null before any qualifying offer.
 
+## Tracking and support
+
+Checkout opens the live tracker. Select **Track** on another customer order to change the subscription. After rider acceptance look below the role controls for a rider pin, delivery estimate and timeline. Leave the order in PICKED_UP for several five-second pings to see the rider advance. The street background loads from OpenStreetMap. The pins, straight-line path and text still work without tiles. Tile requests reveal the approximate map area to the tile service.
+
+Use an owning customer token. Open the stream in one terminal and send rider updates from another.
+
+```sh
+curl -N -H "Authorization: Bearer $CUSTOMER_TOKEN" "$BASE/api/orders/$ORDER_ID/track"
+```
+
+GET /api/orders/{id}/track returns text/event-stream. Every connection starts with a snapshot. Each status, assignment or location event contains the full current state including order_id, status, paid, rider_id, location, pickup, dropoff, last_seen, stale, eta_seconds, eta_minutes, timestamp and a connection-local sequence. Reconnect to get fresh state after a dropped connection. Heartbeats arrive after 10 seconds of inactivity. The server closes terminal streams. Use a proxy with buffering disabled and idle timeout above 10 seconds. LISTEN requires a session-capable PostgreSQL URL.
+
+The ETA is a straight-line estimate at CITY_SPEED_KMH (22 by default). Before pickup it includes travel to the restaurant, PICKUP_SECONDS (120 by default) and travel to the destination. After pickup only the final leg remains. Offline, unassigned and terminal orders have no estimate. No road traffic data is used.
+
+```sh
+curl -sS "$BASE/api/support/ask" -H "Authorization: Bearer $CUSTOMER_TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d "{\"order_id\":\"$ORDER_ID\",\"question\":\"Why is it late?\"}"
+```
+
+POST /api/support/ask also accepts “Where is my order?”. It returns answer, status, delay_reason, eta_seconds, tools, mode and order_id. A small local Naive Bayes classifier selects the primary tool. The three tools get_order_status, get_tracking_eta and classify_delay use the authenticated order. The answer is formatted by the server. This is a narrow intent classifier with fixed responses, not general-purpose chat.
+
+For optional hosted tool selection, configure SUPPORT_MODEL_URL with a complete compatible chat completions URL, SUPPORT_MODEL with the model ID and SUPPORT_API_KEY if needed. The provider receives the question text and tool definitions. Do not include private data in questions. Errors and invalid tool names fall back to local routing. No provider credentials are needed in local mode.
+
+### Operations
+
+Open **Ops** and paste the privately issued admin token to load a snapshot. GET /api/admin/analytics reports active orders by stage and reason, plus total, online and available rider counts across the database. GET /api/admin/dispatch supplies the backlog and first-offer metrics. Tokens are cleared from the input on submission.
+
+Delay reasons are observations against stage thresholds. The thresholds are 5 minutes from payment to acceptance, 20 minutes for preparation, 2 minutes waiting for assignment, 10 minutes for pickup after assignment and 30 minutes in transit. Stale GPS takes precedence after 60 seconds. Awaiting payment, within-threshold, missing evidence and closed orders have separate labels. A label does not establish a cause such as traffic.
+
 ## Development checks
 
 With the local database running and Python 3.12 installed, run these commands from the project root. The Docker build installs only the application section of requirements.txt. Keep the development tools below the `# Development only` marker. Use a dedicated development database because tests insert demo fixtures.
@@ -115,3 +145,4 @@ Build the Dockerfile and run one persistent service connected to an isolated Pos
 | Day 1 | Codex drafted the API, migration, UI, container configuration, tests and documentation | Local API tests, Ruff, mypy and two Chrome viewport checks. Personal walkthrough and review pending |
 | Day 2 | Codex implemented checkout, payment verification, transition history, UI and tests | Local concurrency tests, two browser widths and API restart persistence verified. Public deployment pending |
 | Day 3 | Codex implemented the spatial search, queue consumer, reservation and acceptance transactions, rider dashboard and race tests | Real PostgreSQL contention, delayed acceptance, container restart and browser delivery checks. Public testing pending |
+| Day 4 | Codex implemented the SSE gateway, ETA, map, local intent model, optional provider integration, support tools and analytics | Local socket and browser tests, including cross-customer isolation, GPS loss and unavailable tiles. Provider responses simulated. Public proxy verification pending |

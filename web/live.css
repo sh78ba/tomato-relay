@@ -1,0 +1,33 @@
+#live,#ops{border-top:1px solid #dedfd8;padding:30px 0}
+#live h2,#ops summary{font-size:22px;font-weight:750;letter-spacing:-.5px}
+#connection{background:#deefe4;color:#17683d;padding:6px 12px;border-radius:20px;font-size:13px}
+.liveLayout{display:grid;grid-template-columns:1.6fr 1fr;gap:24px;margin:22px 0}
+#street{position:relative;isolation:isolate;overflow:hidden;height:338px;border-radius:22px;background-color:#efe9dc;background-image:linear-gradient(#fff8 1px,transparent 1px),linear-gradient(90deg,#fff8 1px,transparent 1px);background-size:48px 48px}
+#tiles img,#line,.pin,#street a{position:absolute}
+#tiles img{width:256px;height:256px}
+#line{inset:0;width:100%;height:100%;pointer-events:none}
+.pin{background:#242b28;color:white;padding:6px 10px;font-weight:650;border-radius:14px;font-size:12px;transform:translate(-50%,-125%);box-shadow:0 2px 6px #0002}
+.pin:after{content:"";position:absolute;left:calc(50% - 5px);bottom:-12px;background:inherit;border-radius:50%;width:10px;height:10px;border:2px solid white}
+#homePin{background:#19744a}
+#riderPin{background:#d83828;transform:translate(-50%,25%);transition:top .5s,left .5s}
+#riderPin:after{top:-12px}
+#street a{bottom:0;right:0;background:#fffe;padding:3px 6px;font-size:11px}
+#mapNote,#lastPing,#adminNotice{font-size:13px;margin:8px 0}
+#details,#support,#metrics section{border:1px solid #e4e1db;border-radius:20px;background:white;padding:24px}
+#details #eta{font-size:29px;margin-top:12px}
+#timeline{list-style:none;margin:20px 0 0;padding:0;color:#6c6c65;font-size:15px}
+#timeline li{padding:7px 0}
+#timeline li:before{content:"";display:inline-block;width:10px;height:10px;border:2px solid #d1cdc4;border-radius:50%;margin-right:12px;vertical-align:middle}
+#timeline li.done{color:#19583a;font-weight:600}
+#timeline li.done:before{background:#19744a;border-color:#19744a}
+.entry,.prompts{display:flex;gap:10px;margin-top:14px}
+.prompts{flex-wrap:wrap}
+.entry input{font:inherit;min-width:0;flex:1;padding:12px;border-radius:10px;border:1px solid #d5d7ce}
+.entry button,.prompts button{border-radius:10px;border:0;background:#d53528;color:white;padding:12px 18px}
+.prompts button{background:#fff0e8;color:#a93627;font-size:14px}
+#answer{margin-top:16px;max-width:780px;color:#2f4639}
+#ops summary{cursor:pointer}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:10px;margin-top:16px}
+#metrics p{font-size:14px}
+#metrics strong{display:block;margin-top:8px;font-size:24px}
+@media(max-width:780px){.liveLayout{grid-template-columns:1fr}#street{height:265px}#details,#support{padding:16px}#live h2,#ops summary{font-size:18px}.links{gap:8px}.links a{font-size:11px}#connection{font-size:11px}#live .heading{gap:8px;flex-wrap:wrap}}

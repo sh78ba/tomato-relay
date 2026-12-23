@@ -100,10 +100,12 @@ If time runs short, defer batching and surge first. Protect the required API, wo
 
 ### Day 4 · 24 Dec · Tracking and support
 
-- [ ] Connect the live customer map, timeline, support panel and protected admin summary.
-- [ ] Implement M5 authorized SSE, live updates, ETA, heartbeat, reconnection and cleanup. Test through the deployed proxy using a streaming client.
-- [ ] Implement M7 tool calls, deterministic fact checks, delay classification, graceful fallback and an admin view of delay counts. Keep provider keys server-side.
-- [ ] Test two customers simultaneously, stale GPS, cancelled and delivered orders, ambiguous questions, misleading prompts, provider outage and missing data.
+- [x] Connect the live customer map, timeline, support panel and protected admin summary.
+- [x] Implement M5 authorized SSE, live updates, ETA, heartbeat, reconnection and cleanup. Test with a local HTTP streaming client.
+- [x] Implement M7 tool calls, deterministic fact checks, delay classification, graceful fallback and an admin view of delay counts. Keep provider keys server-side.
+- [x] Test two customers simultaneously, stale GPS, cancelled and delivered orders, ambiguous questions, misleading prompts, provider outage and missing data.
+
+- [ ] Repeat SSE tests through the public proxy after deployment. Local verification passed 23 tests and Chrome at 1280 and 390 pixels, including authorized and denied admin access. Local classification is active. Hosted tool selection and outages were mocked.
 
 **Exit test** Watch a real order progress on the live stream. Compare support answers and ops labels against database events before and after a rider moves.
 

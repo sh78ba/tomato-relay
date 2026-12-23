@@ -5,11 +5,13 @@
 <title>Tomato Live · Dispatch demo</title>
 <link rel="stylesheet" href="/static/style.css">
 <script defer src="/static/demo.js"></script>
+<link rel="stylesheet" href="/static/live.css">
+<script defer src="/static/live.js"></script>
 </head>
 <body>
 <header><nav>
 <div class="brand"><svg viewBox="0 0 40 40" width="39" aria-hidden="true"><path fill="#eb392c" d="M20 10C-3 1-4 39 20 38S43 2 20 10"/><path fill="#19794c" d="M20 8Q20 2 26 1L23 8 34 7 25 12 28 18 19 13 10 17 14 11 7 7Z"/></svg>Tomato<span>Live</span></div>
-<div class="links"><span id="health">Connecting</span><a href="/docs">API docs ↗</a></div>
+<div class="links"><span id="health">Connecting</span><a href="#ops">Ops</a><a href="/docs">API docs ↗</a></div>
 </nav></header>
 <main>
 <section class="hero">
@@ -64,4 +66,40 @@
 <div id="orders"></div>
 </div>
 </section>
+<section id="live" hidden>
+<div class="heading"><h2 id="trackingTitle">Delivery tracker</h2><span id="connection" role="status"></span></div>
+<div class="liveLayout">
+<div>
+<div id="street" aria-label="Delivery map with pickup, destination and current rider">
+<div id="tiles"></div><svg id="line" aria-hidden="true"></svg>
+<span id="pickupPin" class="pin">Kitchen</span>
+<span id="homePin" class="pin">Drop-off</span>
+<span id="riderPin" class="pin" hidden>Rider</span>
+<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+</div>
+<p id="mapNote">Straight-line estimate · Simulated rider GPS</p>
+</div>
+<div id="details">
+<div class="label">DELIVERY ESTIMATE</div>
+<h2 id="eta">Waiting for rider</h2>
+<p id="lastPing"></p>
+<ol id="timeline"></ol>
+</div>
+</div>
+<form id="support">
+<h2>Order support</h2>
+<div class="prompts"><button type="button">Where is my order?</button><button type="button">Why is it late?</button></div>
+<div class="entry"><input type="text" id="question" maxlength="500" placeholder="Ask about this delivery" aria-label="Support question" required><button>Ask</button></div>
+<p id="answer" role="status"></p>
+</form>
+</section>
+<details id="ops">
+<summary>Operations dashboard · Admin</summary>
+<form id="adminForm" class="entry">
+<input id="adminToken" type="password" autocomplete="off" aria-label="Admin token" placeholder="Private admin token" required>
+<button>View analytics</button>
+</form>
+<p id="adminNotice" role="status"></p>
+<div id="metrics"></div>
+</details>
 </main></body></html>
