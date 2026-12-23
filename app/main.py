@@ -1,7 +1,8 @@
+import asyncio
 import logging
 import os
 import time
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from uuid import uuid4
 
@@ -13,7 +14,7 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import orders, payments
+from . import dispatch, orders, payments, riders
 from .actors import router
 from .auth import secret
 
@@ -29,7 +30,14 @@ async def lifespan(app: FastAPI):
     ) as pool:
         await pool.wait(timeout=10)
         app.state.pool = pool
-        yield
+        app.state.heartbeat = time.monotonic()
+        task = asyncio.create_task(dispatch.worker(app))
+        try:
+            yield
+        finally:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
 
 
 class Error(BaseModel):
@@ -44,12 +52,13 @@ class Envelope(BaseModel):
 
 app = FastAPI(
     title="Tomato Live",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
     responses={n: {"model": Envelope} for n in [401, 403, 404, 409, 422, 500, 503]},
 )
 app.include_router(router)
 app.include_router(orders.router)
+app.include_router(riders.router)
 app.include_router(payments.router)
 app.mount("/static", StaticFiles(directory=WEB), name="static")
 
@@ -122,8 +131,10 @@ async def ready(request: Request):
     try:
         async with request.app.state.pool.connection() as db:
             await db.execute(
-                "SELECT PostGIS_Version(), (SELECT order_id FROM dispatch_jobs LIMIT 1)"
+                "SELECT PostGIS_Version(), (SELECT order_id FROM offers LIMIT 1)"
             )
     except Exception:
         raise HTTPException(503, "Database unavailable") from None
+    if time.monotonic() - request.app.state.heartbeat > 15:
+        raise HTTPException(503, "Dispatch worker stalled")
     return {"status": "ready"}

@@ -89,8 +89,10 @@ async def checkout(
     ):
         if not await (
             await cur.execute(
-                "SELECT 1 FROM actors WHERE id=%s AND role='restaurant'",
-                (body.restaurant_id,),
+                """SELECT 1 FROM actors shop JOIN actors customer
+                   ON shop.demo_id IS NOT DISTINCT FROM customer.demo_id
+                   WHERE shop.id=%s AND shop.role='restaurant' AND customer.id=%s""",
+                (body.restaurant_id, user.id),
             )
         ).fetchone():
             raise HTTPException(404, "Restaurant not found")
@@ -199,6 +201,11 @@ async def transition(id: UUID, body: Change, request: Request, user: User) -> Or
         )
         row = await fetch_order(cur, id, lock=True)
         check_transition(row, user, body.status)
+        if row["rider_id"]:
+            await cur.execute(
+                "SELECT id FROM actors WHERE id=%s FOR NO KEY UPDATE",
+                (row["rider_id"],),
+            )
         row = await (
             await cur.execute(
                 "UPDATE orders SET status=%s WHERE id=%s RETURNING *", (body.status, id)
@@ -211,6 +218,10 @@ async def transition(id: UUID, body: Change, request: Request, user: User) -> Or
                 (id,),
             )
         elif body.status == "CANCELLED":
+            await cur.execute(
+                "UPDATE offers SET status='CANCELLED' WHERE order_id=%s AND status='PENDING'",
+                (id,),
+            )
             await cur.execute(
                 "UPDATE dispatch_jobs SET due_at=NULL WHERE order_id=%s", (id,)
             )

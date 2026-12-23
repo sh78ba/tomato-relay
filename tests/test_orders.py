@@ -21,7 +21,7 @@ def demo(monkeypatch):
     with TestClient(app) as client:
         p = {"lat": 12.9, "lng": 77.6}
         a = client.post(
-            "/api/eval/actors",
+            "/api/demo/actors",
             json=dict(customers=2, restaurants=2, riders=1, near=p, rider_capacity=2),
         ).json()
         customer, other = a["customers"]
@@ -152,10 +152,19 @@ def test_permissions_and_route(demo, monkeypatch):
     assert sorted(race(*calls)) == [200, 409]
     assert query("SELECT due_at IS NOT NULL FROM dispatch_jobs WHERE order_id=%s", oid)
     assert change(c, rider, oid, "PICKED_UP") == 403
-    # Simulate the Day 3 worker's committed assignment for the rider-only transitions.
-    with psycopg.connect(os.environ["DATABASE_URL"]) as db:
-        db.execute("UPDATE orders SET rider_id=%s WHERE id=%s", (rider["id"], oid))
-        db.execute("UPDATE dispatch_jobs SET due_at=NULL WHERE order_id=%s", (oid,))
+    path = "/api/riders/" + rider["id"] + "/offers"
+    for _ in range(60):
+        offers = c.get(path, headers=headers(rider)).json()["offers"]
+        if offers:
+            break
+        time.sleep(0.1)
+    assert offers[0]["order_id"] == oid
+    assert (
+        c.post(
+            path + "/" + offers[0]["offer_id"] + "/accept", headers=headers(rider)
+        ).status_code
+        == 200
+    )
     assert change(c, rider, oid, "DELIVERED") == 409
     assert change(c, rider, oid, "PICKED_UP") == 200
     assert change(c, restaurant, oid, "CANCELLED") == 409
@@ -163,7 +172,16 @@ def test_permissions_and_route(demo, monkeypatch):
     assert change(c, rider, oid, "PICKED_UP") == 409
     assert query(
         "SELECT array_agg(kind ORDER BY seq) FROM order_events WHERE order_id=%s", oid
-    ) == ["PLACED", "PAID", "ACCEPTED", "READY", "PICKED_UP", "DELIVERED"]
+    ) == [
+        "PLACED",
+        "PAID",
+        "ACCEPTED",
+        "READY",
+        "OFFERED",
+        "ASSIGNED",
+        "PICKED_UP",
+        "DELIVERED",
+    ]
 
 
 def test_cancel_ready(demo):

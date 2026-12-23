@@ -89,10 +89,12 @@ If time runs short, defer batching and surge first. Protect the required API, wo
 
 ### Day 3 · 23 Dec · Locations and dispatch
 
-- [ ] Build the rider view with location simulation, offer countdown, acceptance and delivery controls.
-- [ ] Implement M3 position upserts, freshness filtering and nearest eligible rider selection. Test known distances, radius boundaries, ties and stale riders.
-- [ ] Implement M4 job claiming, timed offers, polling, acceptance, capacity release, expiry and retries as described below. Instrument queue age and time from READY to first offer.
-- [ ] Run G1 against a real database with separate connections and at least two workers. Deploy and repeat the critical races via HTTP.
+- [x] Build the rider view with location simulation, offer countdown, acceptance and delivery controls.
+- [x] Implement M3 position upserts, freshness filtering and nearest eligible rider selection. Test known distances, radius boundaries, ties and stale riders.
+- [x] Implement M4 job claiming, timed offers, polling, acceptance, capacity release, expiry and retries as described below. Instrument queue age and time from READY to first offer.
+- [x] Run G1 against a real database with separate connections and at least two workers. Deploy locally and repeat the critical races via HTTP.
+
+- [ ] Repeat on public hosting. Local evidence includes 20 passing tests, delivery at both browser widths, an HTTP race with four orders for two slots, and reassignment after restarting the API with a pending offer.
 
 **Exit test** Demonstrate nearest first, reassignment after 30 seconds, refusal of late acceptance, no duplicate assignment and no capacity breach. A waiting order gets an offer when capacity becomes available.
 

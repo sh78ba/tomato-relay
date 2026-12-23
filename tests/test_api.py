@@ -117,5 +117,7 @@ def test_admin(client):
         try:
             response = client.get("/api/admin/actors", headers=auth(issue(admin)))
             assert response.json()["admin"] >= 1
+            metrics = client.get("/api/admin/dispatch", headers=auth(issue(admin)))
+            assert metrics.json()["unassigned"] >= 0
         finally:
             conn.execute("DELETE FROM actors WHERE id=%s", (admin.id,))

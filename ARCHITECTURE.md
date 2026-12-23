@@ -39,15 +39,48 @@ flowchart LR
     State --> Orders
     State --> Jobs[(dispatch_jobs)]
     State --> History[(order_events)]
-    Jobs -. Day 3 .-> Worker
+    Jobs --> Worker
 ```
 
 Migration 002 creates one orders row per customer and key. A conflict waits for the winning insert. A separate read compares the immutable restaurant, total and drop-off fields. Reconstructing the original creation response avoids an extra response table. If editable orders are added later, store the original snapshot separately.
 
-Each checkout creates a dormant dispatch_jobs row and a PLACED event in the same transaction. Status changes lock the job then the order, validate the caller and current state, and append a timestamped event. READY sets due_at in this transaction. Cancellation clears due_at and records REFUND_PENDING when paid. There is no rider selection in HTTP. The Day 3 worker must share the lock order and handle offer release on cancellation.
+Each checkout creates a dormant dispatch_jobs row and a PLACED event in the same transaction. Status changes lock the job then the order, validate the caller and current state, and append a timestamped event. READY sets due_at in this transaction. Cancellation clears due_at and records REFUND_PENDING when paid. There is no rider selection in HTTP. Cancellation closes pending offers and excludes the order from active load.
 
 A signed payment locks the order before checking status and amount. Unique event IDs prevent replay across orders and unique order IDs prevent two successful receipts. Receipt, paid_at and PAID event commit together. If cancellation wins the lock, payment is rejected. If payment wins, cancellation records refund review. The payment path never acquires a job lock.
 
+## Day 3 dispatch
+
+```mermaid
+sequenceDiagram
+    participant API
+    participant DB as PostgreSQL
+    participant W as Async worker
+    participant R as Rider
+    API->>DB: Commit READY and job due time together
+    W->>DB: Claim due job with SKIP LOCKED
+    W->>DB: Find nearest eligible rider and lock rider row
+    W->>DB: Recheck capacity, insert pending offer, schedule expiry
+    R->>API: Poll offers
+    alt Rider accepts in time
+        API->>DB: Lock job, order, rider, offer
+        API->>DB: Check deadline and load, assign rider and stop job
+    else Offer expires
+        W->>DB: Expire offer and select next eligible rider
+    end
+```
+
+### Why two workers cannot overbook
+
+A job row serializes dispatch, status changes and acceptance for an order. The single rider_id on orders holds its assignment. Migration 003 adds partial unique indexes for one pending and one accepted offer per order. Workers take a rider row lock before reserving a slot. A fresh statement under READ COMMITTED counts active READY and PICKED_UP assignments plus pending offers whose expiry is in the future. Two workers selecting the same rider serialize here. A worker that loses the last slot reschedules its job.
+
+Acceptance takes locks in job → order → rider → offer order. It checks load excluding its own reservation, then compares expiry to clock_timestamp() in the update. A transaction started before expiry can therefore lose the offer while waiting. Acceptance, the rider ID, the assignment event and job deactivation commit together. A crash rolls back partial work. The persisted due time drives recovery after a restart.
+
+### Location writes and retry policy
+
+Each rider has a single PostGIS geography point and server timestamp on actors. Pings overwrite the row instead of appending history. The partial GiST index supports ST_DWithin around the restaurant. Search excludes stale riders at 60 seconds, then prefers untried eligible riders by distance and UUID. After all candidates have been tried, the oldest previous offer has priority with a two-second cooldown. The default radius is 5 km. Idle workers poll every 250 ms. Jobs without capacity retry in one to three seconds.
+
+At five-second intervals 100 riders produce about 20 writes per second. This is an estimate. Each write updates the spatial index and can contend with a short rider lock. Measure write latency, queue age and the spatial query plan before moving location writes to a dedicated store. The heartbeat fails readiness after 15 seconds without a successful worker iteration. Admin metrics currently aggregate the event history on demand.
+
 ## Planned work
 
-See PLAN.md for the worker, capacity reservations, location ingestion, tracking and support.
+Customer SSE, ETA and grounded support follow on Day 4. Load testing and optional bonuses follow on Day 5.

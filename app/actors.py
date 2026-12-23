@@ -44,6 +44,16 @@ class Actors(BaseModel):
 @router.post("/eval/actors")
 async def fixtures(body: Fixtures, request: Request) -> Actors:
     """Create test identities only when ENABLE_EVAL is true."""
+    return await provision(body, request, None)
+
+
+@router.post("/demo/actors")
+async def demo(body: Fixtures, request: Request) -> Actors:
+    """Keep browser demos separate from other dispatch traffic."""
+    return await provision(body, request, uuid4())
+
+
+async def provision(body: Fixtures, request: Request, demo_id: UUID | None) -> Actors:
     if os.getenv("ENABLE_EVAL", "false").lower() != "true":
         raise HTTPException(404, "Evaluation disabled")
     rows = []
@@ -62,6 +72,7 @@ async def fixtures(body: Fixtures, request: Request) -> Actors:
                     body.near.lng,
                     body.near.lat,
                     role == "rider",
+                    demo_id,
                 )
             )
             if role == "rider":
@@ -76,9 +87,9 @@ async def fixtures(body: Fixtures, request: Request) -> Actors:
         async with request.app.state.pool.connection() as db, db.cursor() as cur:
             await cur.executemany(
                 """
-                INSERT INTO actors(id,role,capacity,position,last_seen)
+                INSERT INTO actors(id,role,capacity,position,last_seen,demo_id)
                 VALUES (%s,%s,%s,ST_SetSRID(ST_MakePoint(%s,%s),4326)::geography,
-                    CASE WHEN %s THEN now() END)
+                    CASE WHEN %s THEN now() END,%s)
             """,
                 rows,
             )
@@ -104,3 +115,27 @@ async def counts(request: Request, user: User) -> dict[str, int]:
             await db.execute("SELECT role,count(*) FROM actors GROUP BY role")
         ).fetchall()
     return dict(rows)
+
+
+@router.get("/admin/dispatch", tags=["Dispatch"])
+async def dispatch_metrics(request: Request, user: User):
+    """Current backlog and first-offer latency for orders ready in the last hour."""
+    authorize(user, "admin")
+    async with request.app.state.pool.connection() as db:
+        cur = await db.execute("""
+          WITH timing AS (
+            SELECT order_id, min(occurred_at) FILTER (WHERE kind='READY') AS ready,
+              min(occurred_at) FILTER (WHERE kind='OFFERED') AS offered
+            FROM order_events WHERE kind IN ('READY','OFFERED') GROUP BY order_id
+          )
+          SELECT count(*) FILTER (WHERE j.due_at IS NOT NULL),
+            coalesce(max(extract(epoch FROM now()-ready)) FILTER (WHERE j.due_at IS NOT NULL),0),
+            percentile_cont(0.95) WITHIN GROUP (ORDER BY extract(epoch FROM offered-ready))
+              FILTER (WHERE ready>=now()-interval '1 hour' AND offered IS NOT NULL)
+          FROM timing JOIN dispatch_jobs j USING(order_id)""")
+        waiting, oldest, p95 = await cur.fetchone()
+        return {
+            "unassigned": waiting,
+            "oldest_ready_seconds": float(oldest),
+            "first_offer_p95_seconds": p95,
+        }

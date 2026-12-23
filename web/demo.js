@@ -25,6 +25,8 @@ function draw(active) {
     button.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="${path}"/></svg><div>${title}<small>${active === role ? 'Verified' : account ? 'Check access' : 'Inactive'}</small></div><span>↗</span>`;
     button.onclick = async () => {
       const turn = ++generation;
+      clearInterval(riderRefresh);
+      clearInterval(countdown);
       find('workspace').hidden = true;
       try {
         const profile = await api('/api/actors/' + role + '/' + account.id, {
@@ -45,10 +47,11 @@ function draw(active) {
 find('start').onclick = async () => {
   find('start').disabled = true;
   try {
-    accounts = await api('/api/eval/actors', {
+    accounts = await api('/api/demo/actors', {
       method:'POST', headers:{'Content-Type':'application/json'},
       body:JSON.stringify({riders:1,restaurants:1,customers:1,near:{lat:12.97,lng:77.59},rider_capacity:2})
     });
+    startGPS();
     draw();
     find('start').textContent = 'Demo active';
     find('cards').firstChild.click();
@@ -78,7 +81,8 @@ find('quantity').onchange = () => {
 };
 
 function openWorkspace(role, account, turn) {
-  if (role === 'rider') return;
+  find('gps').hidden = role !== 'rider';
+  if (role === 'rider') return riderWorkspace(account, turn);
   const customer = role === 'customer';
   find('workspace').hidden = false;
   find('title').textContent = customer ? 'Your orders' : 'Kitchen queue';
@@ -159,4 +163,107 @@ function openWorkspace(role, account, turn) {
   };
   find('workspace').querySelectorAll('button,select').forEach(control => control.disabled = false);
   run();
+}
+
+// Simulated rider location continues across role switches in this tab.
+let gpsTimer, riderRefresh, countdown;
+let point = {lat:12.971, lng:77.591};
+let destination = {lat:12.97, lng:77.59};
+async function ping() {
+  const rider = accounts.riders[0];
+  for (const axis of ['lat','lng']) {
+    point[axis] += (destination[axis] - point[axis]) * .18;
+  }
+  try {
+    const data = await api('/api/riders/' + rider.id + '/location', {
+      method:'POST', headers:{Authorization:'Bearer ' + rider.token,'Content-Type':'application/json'},
+      body:JSON.stringify(point)
+    });
+    find('position').textContent = 'Simulated GPS · ' + data.lat.toFixed(5) + ', ' + data.lng.toFixed(5);
+  } catch (error) {
+    find('position').textContent = error.message;
+  }
+}
+function startGPS() {
+  ping();
+  gpsTimer = setInterval(ping,5000);
+  find('toggleGPS').textContent = 'Pause simulated GPS';
+}
+find('toggleGPS').onclick = () => {
+  if (!gpsTimer) return startGPS();
+  clearInterval(gpsTimer);
+  gpsTimer = null;
+  find('toggleGPS').textContent = 'Resume simulated GPS';
+  find('position').textContent = 'Paused · Offline after 60 seconds without a ping';
+};
+
+function riderWorkspace(account, turn) {
+  find('workspace').hidden = false;
+  find('checkout').hidden = true;
+  find('title').textContent = 'Rider dashboard';
+  find('orders').replaceChildren();
+  find('feedback').textContent = '';
+  find('reload').disabled = false;
+  find('toggleGPS').disabled = false;
+  const base = '/api/riders/' + account.id;
+  const headers = {Authorization:'Bearer ' + account.token};
+  let busy = false;
+  let serverOffset = 0;
+  let message = '';
+  function tick() {
+    for (const timer of document.querySelectorAll('[data-expiry]')) {
+      const seconds = Math.ceil((Number(timer.dataset.expiry)-Date.now()-serverOffset)/1000);
+      timer.textContent = seconds > 0 ? 'Offer expires in ' + seconds + 's' : 'Expired';
+      if (seconds <= 0) timer.closest('article').querySelector('button').disabled = true;
+    }
+  }
+  function card(item) {
+    const offer = Boolean(item.offer_id);
+    const id = item.order_id || item.id;
+    const pickup = item.status === 'READY';
+    const row = document.createElement('article');
+    const info = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = (offer ? 'New offer' : 'Delivery') + ' · #' + id.slice(0,8);
+    const detail = document.createElement('p');
+    if (offer) detail.dataset.expiry = Date.parse(item.expires_at);
+    else detail.textContent = pickup ? 'Collect from Tomato Kitchen' :
+      'Drop-off · ' + item.dropoff.lat + ', ' + item.dropoff.lng;
+    info.append(name,detail);
+    const button = document.createElement('button');
+    button.textContent = offer ? 'Accept offer' : pickup ? 'Confirm pickup' : 'Mark delivered';
+    button.onclick = () => update(async () => {
+      const url = offer ? base + '/offers/' + item.offer_id + '/accept' : '/api/orders/' + id + '/status';
+      await api(url,{method:'POST',headers:{...headers,'Content-Type':'application/json'},
+        body:offer ? undefined : JSON.stringify({status:pickup ? 'PICKED_UP' : 'DELIVERED'})});
+      message = offer ? 'Offer accepted.' : pickup ? 'Order picked up.' : 'Delivery complete.';
+    });
+    row.append(info,button);
+    return row;
+  }
+  async function update(action) {
+    if (busy || turn !== generation) return;
+    busy = true;
+    try {
+      if (action) await action();
+      const state = await api(base + '/dashboard',{headers});
+      if (turn !== generation) return;
+      destination = state.orders.find(order => order.status === 'PICKED_UP')?.dropoff || {lat:12.97,lng:77.59};
+      serverOffset = Date.parse(state.server_time)-Date.now();
+      find('availability').textContent = (state.online ? 'Online' : 'Offline') + ' · ' +
+        state.orders.length + '/' + state.capacity + ' active · ' + state.offers.length + ' reserved';
+      const rows = [...state.offers,...state.orders];
+      find('orders').replaceChildren(...rows.map(card));
+      find('feedback').textContent = message || (rows.length ? '' : 'Waiting for a ready order.');
+      tick();
+    } catch (error) {
+      if (turn === generation) find('feedback').textContent = error.message;
+    } finally {
+      busy = false;
+    }
+  }
+  find('reload').onclick = () => update();
+  riderRefresh = setInterval(update,2000);
+  countdown = setInterval(tick,250);
+  update();
 }

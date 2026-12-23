@@ -1,6 +1,6 @@
 # Tomato Live
 
-A food delivery backend with a browser demo. Days 1–2 implement identity, evaluation fixtures, checkout, payments, order transitions and a durable dispatch queue. The route illustration is static. Rider dispatch, location ingestion, live tracking and AI support are pending. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
+A food delivery backend with a browser demo. Days 1–3 implement identity, evaluation fixtures, checkout, payments, order transitions, rider GPS ingestion and asynchronous dispatch. The route illustration is static. Customer live tracking and AI support are pending. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
 
 ## Start locally
 
@@ -30,9 +30,11 @@ Copy one returned token into **Authorize** and try GET /api/me. GET /api/actors/
 
 GET /health checks process liveness. GET /ready checks database connectivity, PostGIS and the actors table. API errors include error.code, error.message and request_id matching the X-Request-ID header.
 
-## Day 2 demo
+## Delivery demo
 
-Click **Start demo**, choose a quantity and destination, then **Place order** and **Simulate payment**. Select **Restaurant** to accept the paid order and mark it ready. Switch to **Customer** to see READY. Refresh reloads the current role's latest 100 orders. The rider view verifies identity only until dispatch is implemented.
+Click **Start demo**, choose a quantity and destination, then **Place order** and **Simulate payment**. Select **Restaurant** to accept the paid order and mark it ready. Switch to **Customer** to see READY. Refresh reloads the current role's latest 100 orders. Choose **Rider**, then **Accept offer**, **Confirm pickup** and **Mark delivered**. Return to Customer to see DELIVERED. The page sends simulated GPS updates every five seconds even while you switch roles. Pause GPS to test going offline. After 60 seconds of silence, new offers stop. Accepted orders remain assigned.
+
+Each browser session uses POST /api/demo/actors with a separate dispatch group. Automated clients should continue to use POST /api/eval/actors. Evaluation actors share the same city and can match across fixture requests.
 
 Existing Day 1 setups need PAYMENT_WEBHOOK_SECRET in .env. Generate a random local value with `openssl rand -hex 32` and recreate the API container after saving it. Fresh setups generate this automatically. The mock checkout trusts a client quote in paise. Production pricing would require a server-side catalog.
 
@@ -48,7 +50,7 @@ curl -sS "$BASE/api/orders" -H "Authorization: Bearer $CUSTOMER_TOKEN" \
 
 - POST /api/orders returns 201. Retrying an identical checkout with the same customer and key returns the original PLACED snapshot. A changed quote or destination returns 409. Use GET /api/orders/{id} for the current state.
 - GET /api/orders lists the caller's customer or restaurant orders. Only the owning customer, restaurant, assigned rider and admins can read an individual order.
-- POST /api/orders/{id}/status takes `{"status":"ACCEPTED"}` or another target. The restaurant advances a paid PLACED order to ACCEPTED then READY. Only an assigned rider can advance READY to PICKED_UP then DELIVERED. Tests seed this assignment until the Day 3 worker is available.
+- POST /api/orders/{id}/status takes `{"status":"ACCEPTED"}` or another target. The restaurant advances a paid PLACED order to ACCEPTED then READY. Only an assigned rider can advance READY to PICKED_UP then DELIVERED.
 - Customers may cancel PLACED orders. Restaurants and admins may cancel before pickup. Use CANCELLED as the target. Paid cancellations flag refund_pending for review. No real funds move.
 
 ### Payment verification
@@ -63,6 +65,25 @@ curl -sS "$BASE/api/payments/webhook" -H 'Content-Type: application/json' \
 ```
 
 The webhook accepts a timestamp within 300 seconds and verifies HMAC-SHA256 over the Unix timestamp, a dot and the raw body. Invalid signatures return 401. Duplicates, closed orders and amount mismatches return 409. A successful payment records paid_at. The restaurant must still accept the order. The customer-only POST /api/eval/orders/{id}/pay action uses the same verifier with a server-signed event in evaluation mode.
+
+## Rider API and worker
+
+Run the application with Docker Compose as above. The FastAPI lifespan starts one queue worker per process. No separate worker command is required. GET /ready checks the database and the worker heartbeat. Set DISPATCH_RADIUS_METERS to change the default 5000 m radius.
+
+Set RIDER_ID and RIDER_TOKEN from the same evaluation actor response. Repeat the location POST every five seconds. When the restaurant marks an order READY, poll the offers endpoint and set OFFER_ID from the returned offer_id.
+
+```sh
+rider="$BASE/api/riders/$RIDER_ID"
+curl -sS "$rider/location" -H "Authorization: Bearer $RIDER_TOKEN" \
+  -H 'Content-Type: application/json' -d '{"lat":12.97,"lng":77.59}'
+curl -sS "$rider/offers" -H "Authorization: Bearer $RIDER_TOKEN"
+curl -sS -X POST "$rider/offers/$OFFER_ID/accept" -H "Authorization: Bearer $RIDER_TOKEN"
+```
+
+- GET /api/riders/{id}/offers returns only live reservations in the required format `{"offers":[{"offer_id":"…","order_id":"…"}]}`.
+- Accept within 30 seconds. A successful response has rider_id set and status READY. Repeating that acceptance returns the existing assignment while the order remains uncancelled. Expired and cancelled offers return 409. A rider cannot accept someone else's offer.
+- Use POST /api/orders/{id}/status with the rider token for PICKED_UP then DELIVERED. Delivery or cancellation releases the slot. Pending offers also reserve capacity.
+- GET /api/riders/{id}/dashboard supplies server time, deadlines, online state and active orders for the rider UI. GET /api/admin/dispatch reports unassigned jobs including pending offers, oldest READY age and p95 first-offer seconds for the last hour. The percentile is null before any qualifying offer.
 
 ## Development checks
 
@@ -80,7 +101,7 @@ python -m playwright install chromium
 python tests/browser.py
 ```
 
-The browser test expects a running local API with evaluation enabled. Set BROWSER_CHANNEL=chrome to use installed Chrome. CI runs lint, type checking, migrations and API tests.
+The API suite includes a real 30-second expiry test and concurrent worker checks at capacities one and two. Use the default 5000 m radius for distance tests. The browser test expects a running local API with evaluation enabled. Set BROWSER_CHANNEL=chrome to use installed Chrome. CI runs lint, type checking, migrations and API tests.
 
 ## Deployment
 
@@ -93,3 +114,4 @@ Build the Dockerfile and run one persistent service connected to an isolated Pos
 | Planning | Codex organized the brief and proposed a Python and PostGIS design | Mapped API names and checklist to PLAN.md |
 | Day 1 | Codex drafted the API, migration, UI, container configuration, tests and documentation | Local API tests, Ruff, mypy and two Chrome viewport checks. Personal walkthrough and review pending |
 | Day 2 | Codex implemented checkout, payment verification, transition history, UI and tests | Local concurrency tests, two browser widths and API restart persistence verified. Public deployment pending |
+| Day 3 | Codex implemented the spatial search, queue consumer, reservation and acceptance transactions, rider dashboard and race tests | Real PostgreSQL contention, delayed acceptance, container restart and browser delivery checks. Public testing pending |

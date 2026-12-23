@@ -52,3 +52,6 @@ h2{letter-spacing:-1px}
 article div,#checkout div{margin-right:auto}
 #workspace #feedback{margin-top:18px;color:#9e3825;max-width:none}
 @media(max-width:640px){article div,#checkout div{width:100%}#workspace article,#checkout:not([hidden]){gap:10px;padding:16px}#checkout label{width:100%}}
+#gps:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;padding:20px;margin-top:18px;background:#dff3e8;border-radius:16px;color:#136042}
+#workspace #toggleGPS{background:#19744a}
+#workspace [data-expiry]{font-weight:650;color:#bf3528}

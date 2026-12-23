@@ -16,7 +16,7 @@
 <div class="intro">
 <div class="label"><i></i> DISPATCH SANDBOX</div>
 <h1>One delivery.<br><em>Three views.</em></h1>
-<p>Start a demo to create a customer, a restaurant and a rider. Place an order, simulate payment and switch to the restaurant to prepare it.</p>
+<p>Start a demo to create a customer, a restaurant and a rider. Place an order, simulate payment and prepare it in the kitchen and deliver it as the rider.</p>
 <button id="start">Start demo <b>→</b></button>
 </div>
 <div class="map">
@@ -50,6 +50,10 @@
 <p id="notice" role="status">Start a demo to activate all three accounts.</p>
 <div id="workspace" hidden>
 <div class="heading"><h2 id="title"></h2><button id="reload">Refresh</button></div>
+<div id="gps" hidden>
+<div><strong id="availability">Checking rider…</strong><p id="position"></p></div>
+<button id="toggleGPS">Pause simulated GPS</button>
+</div>
 <form id="checkout" hidden>
 <div><strong>Tomato Kitchen</strong><p>Roasted tomato pasta · ₹250 each</p></div>
 <label>Quantity<select id="quantity"><option>1</option><option>2</option><option>3</option></select></label>
