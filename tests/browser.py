@@ -18,11 +18,15 @@ with sync_playwright() as p:
             expect(page.locator("#notice")).to_contain_text(role + " verified")
         page.get_by_role("button", name="Customer").click()
         page.click("#place")
+        expect(page.locator("#eta")).to_have_text("Awaiting payment")
         page.get_by_role("button", name="Simulate payment").click()
         expect(page.locator("article p")).to_have_text("PLACED · Paid")
+        expect(page.locator("#eta")).to_have_text("Awaiting restaurant")
         page.get_by_role("button", name="Restaurant").click()
         page.get_by_role("button", name="Accept order").click()
+        expect(page.locator("#eta")).to_have_text("Preparing your order")
         page.get_by_role("button", name="Mark ready").click()
+        expect(page.locator("#eta")).to_have_text("Waiting for rider")
         expect(page.locator("article p")).to_have_text("READY · Paid")
         page.get_by_role("button", name="Customer").click()
         expect(page.locator("article p")).to_have_text("READY · Paid")
@@ -34,6 +38,20 @@ with sync_playwright() as p:
         expect(page.locator("#answer")).to_contain_text("READY")
         page.get_by_role("button", name="Confirm pickup").click()
         expect(page.locator("#timeline .done").last).to_have_text("Picked up")
+        expect(page.locator("#answer")).to_be_empty()
+        if width == 1280:
+            # Break the SSE connection, then verify re-subscription to the same order.
+            page.context.set_offline(True)
+            try:
+                expect(page.locator("#connection")).to_have_text(
+                    "Reconnecting…", timeout=5000
+                )
+                expect(page.locator("#riderPin")).to_be_hidden()
+                expect(page.locator("#eta")).to_have_text("Live estimate unavailable")
+            finally:
+                page.context.set_offline(False)
+            expect(page.locator("#connection")).to_have_text("Live", timeout=10000)
+            expect(page.locator("#riderPin")).to_be_visible()
         page.get_by_role("button", name="Mark delivered").click()
         expect(page.locator("#feedback")).to_contain_text("Delivery complete")
         page.get_by_role("button", name="Customer").click()

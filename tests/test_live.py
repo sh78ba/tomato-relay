@@ -16,7 +16,7 @@ from test_dispatch import accept, group, ping, ready, wait_for
 from test_orders import change, headers
 
 from app.main import app
-from app.support import choose, classify_delay
+from app.support import choose, classify_delay, local_tool
 
 
 @pytest.fixture
@@ -187,3 +187,16 @@ async def test_provider(monkeypatch):
 
     monkeypatch.setattr(httpx.AsyncClient, "post", model)
     assert await choose("where?") == ("get_tracking_eta", "provider")
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("When will my order be delivered?", "get_tracking_eta"),
+        ("Where is my order?", "get_tracking_eta"),
+        ("Why is my delivery late?", "classify_delay"),
+        ("What is my order status?", "get_order_status"),
+    ],
+)
+def test_local_intents(question, expected):
+    assert local_tool(question) == expected

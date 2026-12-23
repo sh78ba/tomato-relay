@@ -18,22 +18,59 @@ function follow(id) {
   find('lastPing').textContent = '';
   find('timeline').replaceChildren();
   find('street').style.visibility = 'hidden';
-  subscribe(id,streamController.signal);
+  if (navigator.onLine) subscribe(id,streamController.signal);
+  else disconnected('Reconnecting…');
+}
+
+// Some browsers keep an existing SSE socket open after reporting offline.
+window.addEventListener('offline', () => {
+  if (!trackedId || ['DELIVERED','CANCELLED'].includes(lastState?.status)) return;
+  streamController.abort();
+  disconnected('Reconnecting…');
+});
+window.addEventListener('online', () => {
+  if (!trackedId || ['DELIVERED','CANCELLED'].includes(lastState?.status)) return;
+  streamController.abort();
+  streamController = new AbortController();
+  subscribe(trackedId,streamController.signal);
+});
+
+function disconnected(message) {
+  find('connection').textContent = message;
+  find('eta').textContent = 'Live estimate unavailable';
+  find('lastPing').textContent = '';
+  find('timeline').replaceChildren();
+  find('street').style.visibility = 'hidden';
+  find('riderPin').hidden = true;
+  lastState = null;
+  questionNumber++;
+  find('answer').textContent = '';
+}
+
+// Reset the timeout on every frame, including the server's 10-second heartbeats.
+async function readFrame(reader) {
+  const timeout = setTimeout(() => reader.cancel().catch(() => {}), 25000);
+  try {
+    return await reader.read();
+  } finally {
+    clearTimeout(timeout);
+  }
 }
 
 async function subscribe(id,signal) {
   while (!signal.aborted) {
     try {
       const response = await fetch('/api/orders/' + id + '/track',{headers:customerHeaders(),signal});
+      if (signal.aborted) return;
       if ([401,403,404].includes(response.status)) {
-        find('connection').textContent = 'Tracking unavailable';
+        disconnected('Tracking unavailable');
         return;
       }
       if (!response.ok) throw new Error('Stream unavailable');
       const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
       let buffer = '', sequence = 0;
       while (!signal.aborted) {
-        const {value,done} = await reader.read();
+        const {value,done} = await readFrame(reader);
         if (done) break;
         buffer += value;
         const frames = buffer.split('\n\n');
@@ -44,6 +81,11 @@ async function subscribe(id,signal) {
           const state = JSON.parse(data.slice(5));
           if (state.order_id !== id || state.sequence <= sequence) continue;
           sequence = state.sequence;
+          if (lastState && (lastState.status !== state.status || lastState.paid !== state.paid ||
+              lastState.rider_id !== state.rider_id || lastState.stale !== state.stale)) {
+            questionNumber++;
+            find('answer').textContent = '';
+          }
           lastState = state;
           renderTracking(state);
           if (['DELIVERED','CANCELLED'].includes(state.status)) return;
@@ -53,19 +95,29 @@ async function subscribe(id,signal) {
       if (signal.aborted) return;
     }
     if (signal.aborted) return;
-    find('connection').textContent = 'Reconnecting…';
+    disconnected('Reconnecting…');
     await new Promise(resolve => setTimeout(resolve,1500));
   }
+}
+
+function estimateLabel(state) {
+  if (state.status === 'DELIVERED') return 'Delivered';
+  if (state.status === 'CANCELLED') return 'Cancelled';
+  if (state.status === 'PLACED') return state.paid ? 'Awaiting restaurant' : 'Awaiting payment';
+  if (state.status === 'ACCEPTED') return 'Preparing your order';
+  if (!state.rider_id) return 'Waiting for rider';
+  if (state.stale) return 'GPS unavailable';
+  if (state.eta_minutes == null) return 'Estimate unavailable';
+  return state.eta_minutes === 0 ? 'Arriving now' : 'About ' + state.eta_minutes + ' min';
 }
 
 function renderTracking(state) {
   const terminal = ['DELIVERED','CANCELLED'].includes(state.status);
   find('connection').textContent = terminal ? 'Closed' : state.stale ? 'GPS stale' : 'Live';
-  find('eta').textContent = terminal ? (state.status === 'DELIVERED' ? 'Delivered' : 'Cancelled') :
-    state.stale ? 'GPS unavailable' : state.eta_minutes == null ? 'Waiting for rider' :
-    state.eta_minutes === 0 ? 'Arriving now' : 'About ' + state.eta_minutes + ' min';
+  find('eta').textContent = estimateLabel(state);
   find('lastPing').textContent = state.last_seen ?
-    'Last rider ping · ' + new Date(state.last_seen).toLocaleTimeString() : state.paid ? 'Payment confirmed' : 'Payment pending';
+    'Last rider ping · ' + new Date(state.last_seen).toLocaleTimeString() : state.status === 'CANCELLED' ? (state.paid ? 'Refund pending' : 'No payment taken') :
+    state.paid ? 'Payment confirmed' : 'Payment pending';
   const stages = ['PLACED','ACCEPTED','READY','PICKED_UP','DELIVERED'];
   if (state.status === 'CANCELLED') stages.splice(1,4,'CANCELLED');
   find('timeline').replaceChildren(...stages.map((stage,i) => {

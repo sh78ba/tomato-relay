@@ -84,7 +84,7 @@ TOOLS = {
 
 # Small local multinomial Naive Bayes intent router.
 EXAMPLES = {
-    "get_tracking_eta": "where is my order where rider location track delivery eta when arrive arrival how far time left driver map coming",
+    "get_tracking_eta": "where is my order where rider location track delivery eta when when will arrive arrival how far time left driver map coming",
     "classify_delay": "why is my order late why delay delayed taking so long slow waiting overdue reason still stuck late",
     "get_order_status": "what is my order status update state paid cancelled delivered accepted ready payment",
 }
