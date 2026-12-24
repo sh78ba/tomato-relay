@@ -1,0 +1,12 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "buildCommand": "python -m alembic upgrade head",
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 300,
+      "includeFiles": "web/**"
+    }
+  },
+  "installCommand": "sed '/^# Development only/,$d' requirements.txt | uv pip install -r -"
+}

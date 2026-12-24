@@ -5,6 +5,7 @@ from fastapi import APIRouter, HTTPException, Request
 from psycopg.rows import dict_row
 from pydantic import BaseModel
 
+from . import cloud
 from .actors import Point, User
 from .auth import authorize
 from .dispatch import AVAILABLE, lock_rider
@@ -27,7 +28,11 @@ async def location(id: UUID, body: Point, user: User, request: Request) -> Locat
               last_seen=clock_timestamp() WHERE id=%s RETURNING last_seen""",
             (body.lng, body.lat, id),
         )
-        return Location(**body.model_dump(), last_seen=(await cur.fetchone())[0])
+        seen = (await cur.fetchone())[0]
+        if request.app.state.hosted:
+            async with db.cursor(row_factory=dict_row) as jobs:
+                await cloud.wake_waiting(jobs, id)
+        return Location(**body.model_dump(), last_seen=seen)
 
 
 class Offer(BaseModel):

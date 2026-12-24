@@ -14,10 +14,10 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as HTTPError
 
-from . import dispatch, orders, payments, riders, support, tracking
+from . import cloud, dispatch, orders, payments, riders, support, tracking
 from .actors import router
 from .auth import secret
-from .limits import Limits
+from .limits import Limits, SharedLimits
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 log = logging.getLogger("uvicorn.error")
@@ -26,11 +26,23 @@ log = logging.getLogger("uvicorn.error")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     secret()
+    hosted = cloud.serverless()
+    app.state.hosted = hosted
     async with AsyncConnectionPool(
-        os.environ["DATABASE_URL"], min_size=1, max_size=12, open=False, timeout=4
+        os.environ["DATABASE_URL"],
+        min_size=0 if hosted else 1,
+        max_size=5 if hosted else 12,
+        open=False,
+        timeout=10,
+        kwargs={"prepare_threshold": None} if hosted else {},
+        check=AsyncConnectionPool.check_connection if hosted else None,
     ) as pool:
-        await pool.wait(timeout=10)
         app.state.pool = pool
+        if hosted:
+            app.state.limits = SharedLimits(pool)
+            yield
+            return
+        await pool.wait(timeout=10)
         app.state.limits = Limits()
         app.state.heartbeat = time.monotonic()
         app.state.gateway = tracking.Gateway()
@@ -58,7 +70,7 @@ class Envelope(BaseModel):
 
 app = FastAPI(
     title="Tomato Live",
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
     responses={
         n: {"model": Envelope} for n in [401, 403, 404, 409, 422, 429, 500, 503]
@@ -149,6 +161,9 @@ async def ready(request: Request):
             )
     except Exception:
         raise HTTPException(503, "Database unavailable") from None
-    if time.monotonic() - request.app.state.heartbeat > 15:
+    if (
+        not request.app.state.hosted
+        and time.monotonic() - request.app.state.heartbeat > 15
+    ):
         raise HTTPException(503, "Dispatch worker stalled")
     return {"status": "ready"}

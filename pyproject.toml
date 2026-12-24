@@ -1,0 +1,6 @@
+# Vercel routing only. Python packages stay in requirements.txt.
+[tool.vercel]
+entrypoint = "app.main:app"
+
+[[tool.vercel.subscribers]]
+entrypoint = "app.subscriber"

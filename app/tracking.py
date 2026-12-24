@@ -161,16 +161,22 @@ async def track(id: UUID, request: Request, user: User):
     authorize(user, "customer")
     pool = request.app.state.pool
     await facts(pool, id, user.id)
-    clients = request.app.state.gateway.clients
+    hosted = request.app.state.hosted
+    clients = None if hosted else request.app.state.gateway.clients
     key = str(id)
 
     async def stream():
         signal = asyncio.Event()
-        clients[key].add(signal)
+        if clients is not None:
+            clients[key].add(signal)
+        opened = time.monotonic()
+        last_send = opened
         previous = None
         sequence = 0
         try:
             while time.time() < request.state.expires:
+                if hosted and time.monotonic() - opened >= 240:
+                    break
                 signal.clear()
                 row = await facts(pool, id, user.id)
                 current = snapshot(row)
@@ -184,10 +190,17 @@ async def track(id: UUID, request: Request, user: User):
                     )
                     yield f"id: {sequence}\nevent: {name}\ndata: {data}\n\n"
                     previous = current
-                else:
+                    last_send = time.monotonic()
+                elif time.monotonic() - last_send >= 10:
+                    last_send = time.monotonic()
                     yield ": heartbeat\n\n"
                 if current["status"] in TERMINAL:
                     break
+                # A pooled Neon URL cannot hold LISTEN state across transactions.
+                # Only an open customer stream refreshes in hosted mode.
+                if hosted:
+                    await asyncio.sleep(1)
+                    continue
                 timeout = 10.0
                 if current["last_seen"] and not current["stale"]:
                     age = (row["observed_at"] - current["last_seen"]).total_seconds()
@@ -197,9 +210,10 @@ async def track(id: UUID, request: Request, user: User):
                 except TimeoutError:
                     pass
         finally:
-            clients[key].discard(signal)
-            if not clients[key]:
-                del clients[key]
+            if clients is not None:
+                clients[key].discard(signal)
+                if not clients[key]:
+                    del clients[key]
 
     return Events(
         stream(), headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"}

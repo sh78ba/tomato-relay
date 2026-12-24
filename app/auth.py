@@ -64,13 +64,13 @@ async def current(
         raise HTTPException(401, "Invalid or expired token") from None
     path = request.url.path
     if path.endswith("/location"):
-        request.app.state.limits.check("location", actor.id, 120)
+        await request.app.state.limits.check("location", actor.id, 120)
     elif path.endswith(("/offers", "/dashboard")):
-        request.app.state.limits.check("poll", actor.id, 600)
+        await request.app.state.limits.check("poll", actor.id, 600)
     elif path == "/api/support/ask":
-        request.app.state.limits.check("support", actor.id, 30)
+        await request.app.state.limits.check("support", actor.id, 30)
     else:
-        request.app.state.limits.check("api", actor.id, 2400)
+        await request.app.state.limits.check("api", actor.id, 2400)
     async with request.app.state.pool.connection() as db:
         row = await (
             await db.execute("SELECT role FROM actors WHERE id=%s", (actor.id,))

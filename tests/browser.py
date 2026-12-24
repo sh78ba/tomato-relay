@@ -10,7 +10,7 @@ with sync_playwright() as p:
         page = browser.new_page(viewport={"width": width, "height": height})
         if width == 390:
             page.route("https://tile.openstreetmap.org/**", lambda route: route.abort())
-        page.goto("http://127.0.0.1:8000/")
+        page.goto(os.getenv("TEST_URL","http://127.0.0.1:8000/"))
         expect(page.locator("#health")).to_have_text("Online")
         page.click("#start")
         for role in ("Customer", "Rider", "Restaurant"):

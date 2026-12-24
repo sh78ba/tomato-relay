@@ -56,7 +56,7 @@ async def demo(body: Fixtures, request: Request) -> Actors:
 async def provision(body: Fixtures, request: Request, demo_id: UUID | None) -> Actors:
     if os.getenv("ENABLE_EVAL", "false").lower() != "true":
         raise HTTPException(404, "Evaluation disabled")
-    request.app.state.limits.check(
+    await request.app.state.limits.check(
         "fixtures", request.client.host if request.client else "unknown", 60
     )
     rows = []

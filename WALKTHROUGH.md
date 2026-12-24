@@ -40,3 +40,7 @@ Review BENCHMARK.md, tests/test_bonus.py and the README AI usage log. Explain on
 Tomato Relay uses FastAPI and PostGIS to dispatch paid orders, stream rider locations and estimate delivery times.  
 A database queue, expiring offers and row locks protect rider capacity and prevent double assignment.  
 In local tests, 100 moving riders handled 300 orders submitted over two minutes with zero duplicate assignments or capacity violations.
+
+## Deployment follow-up
+
+The Docker worker claims due jobs by polling PostgreSQL. The Vercel function receives a private queue message containing an order ID and expected deadline. Explain how both use the same job lock and how the timestamp rejects delayed duplicates. Discuss why a job with no eligible rider stops retrying until a new location or capacity release, and why the browser reconnects to a fresh snapshot. Use the separate local emulation results in BENCHMARK.md when describing this mode.

@@ -7,6 +7,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 from pydantic import BaseModel, Field
 
+from . import cloud
 from .actors import Point, User
 from .auth import Identity, authorize
 
@@ -217,6 +218,8 @@ async def transition(id: UUID, body: Change, request: Request, user: User) -> Or
                 "UPDATE dispatch_jobs SET due_at=clock_timestamp() WHERE order_id=%s",
                 (id,),
             )
+            if request.app.state.hosted:
+                await cloud.schedule(cur, id)
         elif body.status == "CANCELLED":
             await cur.execute(
                 "UPDATE offers SET status='CANCELLED' WHERE order_id=%s AND status='PENDING'",
@@ -227,4 +230,10 @@ async def transition(id: UUID, body: Change, request: Request, user: User) -> Or
             )
             if row["paid_at"]:
                 await event(cur, id, "REFUND_PENDING", user.id)
+        if (
+            request.app.state.hosted
+            and body.status in ("CANCELLED", "DELIVERED")
+            and row["rider_id"]
+        ):
+            await cloud.wake_waiting(cur, row["rider_id"])
         return view(row)

@@ -2,6 +2,8 @@
 
 A food delivery backend with a browser demo. Days 1–5 implement identity, evaluation fixtures, checkout, payments, order transitions, rider GPS ingestion asynchronous dispatch, live customer tracking, tool-based support and admin analytics. The header illustration is static. The interactive tracker opens below the demo after checkout. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
 
+**Deployment modes** Docker uses a persistent worker and PostgreSQL notifications. [Vercel with Neon](#vercel-with-neon) uses push queues, database-backed rate limits and bounded tracking streams. API paths and actor roles are identical. No hosted URL has been verified yet.
+
 ## Start locally
 
 Install Docker with Compose and Python 3. Run these commands from the project root.
@@ -68,7 +70,7 @@ The webhook accepts a timestamp within 300 seconds and verifies HMAC-SHA256 over
 
 ## Rider API and worker
 
-Run the application with Docker Compose as above. The FastAPI lifespan starts one queue worker per process. No separate worker command is required. GET /ready checks the database and the worker heartbeat. Set DISPATCH_RADIUS_METERS to change the default 5000 m radius.
+Run the application with Docker Compose as above. In Docker mode the FastAPI lifespan starts one queue worker per process. No separate worker command is required. GET /ready checks the database and the worker heartbeat. Set DISPATCH_RADIUS_METERS to change the default 5000 m radius.
 
 Set RIDER_ID and RIDER_TOKEN from the same evaluation actor response. Repeat the location POST every five seconds. When the restaurant marks an order READY, poll the offers endpoint and set OFFER_ID from the returned offer_id.
 
@@ -95,7 +97,7 @@ Use an owning customer token. Open the stream in one terminal and send rider upd
 curl -N -H "Authorization: Bearer $CUSTOMER_TOKEN" "$BASE/api/orders/$ORDER_ID/track"
 ```
 
-GET /api/orders/{id}/track returns text/event-stream. Every connection starts with a snapshot. Each status, assignment or location event contains the full current state including order_id, status, paid, rider_id, location, pickup, dropoff, last_seen, stale, eta_seconds, eta_minutes, timestamp and a connection-local sequence. Reconnect to get fresh state after a dropped connection. Heartbeats arrive after 10 seconds of inactivity. The server closes terminal streams. Use a proxy with buffering disabled and idle timeout above 10 seconds. LISTEN requires a session-capable PostgreSQL URL.
+GET /api/orders/{id}/track returns text/event-stream. Every connection starts with a snapshot. Each status, assignment or location event contains the full current state including order_id, status, paid, rider_id, location, pickup, dropoff, last_seen, stale, eta_seconds, eta_minutes, timestamp and a connection-local sequence. Reconnect to get fresh state after a dropped connection. Heartbeats arrive after 10 seconds of inactivity. The server closes terminal streams. Use a proxy with buffering disabled and idle timeout above 10 seconds. Docker uses LISTEN and requires a session-capable PostgreSQL URL. Vercel uses a one-second snapshot refresh only while a client is subscribed.
 
 The ETA is a straight-line estimate at CITY_SPEED_KMH (22 by default). Before pickup it includes travel to the restaurant, PICKUP_SECONDS (120 by default) and travel to the destination. After pickup only the final leg remains. Offline, unassigned and terminal orders have no estimate. No road traffic data is used.
 
@@ -129,7 +131,7 @@ The default creates 200 orders with 100 riders over 40 seconds. The second profi
 
 - **Batching** combines two active orders from the same pickup when drop-offs are within 1 km and capacity is two. Create and pay for two orders to the same address, mark both ready and accept both. The rider dashboard shows suggested route stops. Delivery order is advisory.
 - **Surge** doubles the default 5 km search radius when three or more READY orders await assignment at one restaurant and no nearby candidate is available. The rider dashboard identifies expanded offers.
-- **Rate limits** use token buckets per process. Per-minute refill and burst sizes are 60 for actor creation by IP, 120 for GPS per identity, 600 for rider polling, 30 for support and 2400 for other authenticated calls. A rejected request receives HTTP 429 with Retry-After. Limits reset on restart.
+- **Rate limits** use token buckets per Docker process or shared PostgreSQL buckets on Vercel. Per-minute refill and burst sizes are 60 for actor creation by IP, 120 for GPS per identity, 600 for rider polling, 30 for support and 2400 for other authenticated calls. A rejected request receives HTTP 429 with Retry-After. Limits reset on restart.
 
 ## Development checks
 
@@ -142,7 +144,10 @@ python -m pip install -r requirements.txt
 python -m alembic upgrade head
 python -m ruff check --select E4,E7,E9,F,I,UP --target-version py312 app migrations tests setup_env.py simulator.py
 python -m mypy app
+# Stop the separate Docker worker while testing both modes on one database.
+docker compose stop api
 python -m pytest -q -o asyncio_default_fixture_loop_scope=function
+docker compose up -d --wait api
 python -m playwright install chromium
 python tests/browser.py
 ```
@@ -150,6 +155,36 @@ python tests/browser.py
 The API suite includes a real 30-second expiry test and concurrent worker checks at capacities one and two. Use the default 5000 m radius for distance tests. The browser test expects a running local API with evaluation enabled. Set BROWSER_CHANNEL=chrome to use installed Chrome. CI runs lint, type checking, migrations and API tests.
 
 ## Deployment
+
+### Vercel with Neon
+
+1. Use a fresh [Neon Postgres project with PostGIS support](https://neon.com/docs/extensions/postgis). Use the database owner for the first migration. Choose a nearby function and database region. Obtain both [pooled and direct connection strings](https://neon.com/docs/connect/connection-pooling) for the same database and retain TLS settings.
+2. Import the repository root into Vercel as FastAPI. Configure these **server-side environment variables before the first build**. Keep test data separate from production systems. Isolate preview deployments in their own database or disable preview builds. Every build runs migrations.
+3. Deploy with the checked-in vercel.json settings. The install command reads the application section of requirements.txt. Python 3.12 is pinned in .python-version. pyproject.toml contains only the FastAPI entrypoint and [Python queue subscriber registration](https://vercel.com/docs/queues/python-sdk). No lockfile is required.
+4. Confirm the deployment shows the FastAPI function and a queue consumer for tomato-dispatch. Use the normal Vercel queue identity for the deployed project. No queue keys belong in the browser. Use /health for periodic liveness checks. /ready explicitly checks PostgreSQL and can wake Neon. Avoid automated database keep-alives.
+5. In a private browser window, check /docs, start a demo and verify payment, READY, a timed offer, acceptance, rider movement, support and delivery. Confirm the production URL is accessible without Vercel login. Wait 30 seconds on a fresh offer and verify a replacement. Inspect queue errors, Neon usage and the [Vercel quotas](https://vercel.com/docs/queues/pricing). Free quotas do not guarantee availability through January.
+
+| Variable | Value |
+| --- | --- |
+| DATABASE_URL | Neon pooled postgresql:// connection string for web and queue functions |
+| DATABASE_URL_UNPOOLED | Direct postgresql:// connection string for Alembic |
+| DISPATCH_MODE | vercel. Selected automatically when VERCEL=1. Set explicitly for clarity |
+| JWT_SECRET | Fresh random secret generated privately with openssl rand -hex 48 |
+| ENABLE_EVAL | true on the competition deployment only |
+| PAYMENT_WEBHOOK_SECRET | Exact signing value supplied in the competition dashboard |
+
+**Idle behavior.** No worker loop, listener or scheduled cron runs on Vercel. No database connections are opened on startup. After four empty searches a waiting order stays durable until rider GPS activity or a released assignment wakes nearby jobs. Active browser demos send GPS every five seconds, so end the demo when finished. An open tracking client refreshes once per second and reconnects after four minutes. Use an isolated database per mode. A Docker worker pointed at the same database would also consume jobs.
+
+**Local queue emulation.** On a dedicated database with migrations applied and the Docker API stopped, run the following from the activated project environment. The emulator exercises the real SDK subscriber locally without Vercel credentials. It stores messages in memory and should only be used for development.
+
+```sh
+python -m uvicorn --app-dir tests hosted_server:app --port 8127
+# In another activated terminal
+TEST_URL=http://127.0.0.1:8127 TEST_OFFER_EXPIRY=1 python tests/browser.py
+python simulator.py --url http://127.0.0.1:8127 --orders 300 --riders 100 --seconds 120 --audit
+```
+
+### Persistent Docker service
 
 Build the Dockerfile and run one persistent service connected to an isolated PostgreSQL database with PostGIS enabled. Provide DATABASE_URL as a postgresql:// URL, JWT_SECRET as a random secret of at least 32 characters and ENABLE_EVAL=true on the competition deployment. Keep evaluation disabled elsewhere. The hook is public when enabled. Use only synthetic data. Set PAYMENT_WEBHOOK_SECRET to the exact value from the competition dashboard in the hosting environment. The application listens on PORT or 8000 and runs Alembic before starting. Configure HTTPS and /ready health checks. Verify the browser flow and /docs in incognito after deployment. Public hosting and uptime checks are pending.
 
@@ -169,3 +204,4 @@ Build the Dockerfile and run one persistent service connected to an isolated Pos
 | Day 3 | Codex implemented the spatial search, queue consumer, reservation and acceptance transactions, rider dashboard and race tests | Real PostgreSQL contention, delayed acceptance, container restart and browser delivery checks. Public testing pending |
 | Day 4 | Codex implemented the SSE gateway, ETA, map, local intent model, optional provider integration, support tools and analytics | Local socket and browser tests, including cross-customer isolation, GPS loss and unavailable tiles. Provider responses simulated. Public proxy verification pending |
 | Day 5 | Codex implemented the workload simulator, bonus policies, tests and release notes | Local benchmark, clean database migration and regression evidence in BENCHMARK.md. Personal review and public deployment remain pending |
+| Vercel adaptation | Codex added private queue subscriptions, Neon connection handling, shared limits and reconnectable SSE | Local Python builder and migration, SDK emulator, browser checks and clean database tests. Hosted verification pending |
