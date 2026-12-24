@@ -7,6 +7,7 @@ import time
 from uuid import uuid4
 
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 
 from .orders import event, fetch_order
 
@@ -38,10 +39,11 @@ async def lock_rider(cur, rider_id):
     )
 
 
-async def find_rider(cur, order):
+async def find_rider(cur, order, radius):
     params = {
         "shop": order["restaurant_id"],
-        "radius": RADIUS,
+        "radius": radius,
+        "drop": Jsonb(order["dropoff"]),
         "order": order["id"],
         "exclude": None,
     }
@@ -53,7 +55,11 @@ async def find_rider(cur, order):
         """
         + NEARBY
         + """
-        ORDER BY last_expiry NULLS FIRST, ST_Distance(r.position,shop.position), r.id
+        ORDER BY last_expiry NULLS FIRST, ST_Distance(r.position,shop.position),
+          (r.capacity=2 AND EXISTS (
+            SELECT 1 FROM orders o WHERE o.rider_id=r.id AND o.status='READY'
+            AND o.restaurant_id=shop.id AND ST_DWithin(drop_point(o.dropoff),drop_point(%(drop)s),1000)
+          )) DESC, r.id
         LIMIT 1""",
         params,
     )
@@ -96,7 +102,18 @@ async def dispatch_one(pool) -> bool:
         )
         if cur.rowcount:
             await event(cur, oid, "OFFER_EXPIRED")
-        rider = await find_rider(cur, order)
+        rider = await find_rider(cur, order, RADIUS)
+        surge = False
+        if rider is None:
+            # Three or more unassigned ready orders at the same pickup.
+            await cur.execute(
+                """SELECT count(*)>=3 AS busy FROM orders
+                WHERE restaurant_id=%s AND status='READY' AND rider_id IS NULL""",
+                (order["restaurant_id"],),
+            )
+            if (await cur.fetchone())["busy"]:
+                rider = await find_rider(cur, order, RADIUS * 2)
+                surge = bool(rider)
         if rider is None:
             await cur.execute(
                 """UPDATE dispatch_jobs SET due_at=clock_timestamp()+
@@ -106,8 +123,8 @@ async def dispatch_one(pool) -> bool:
             )
             return True
         await cur.execute(
-            "INSERT INTO offers(id,order_id,rider_id) VALUES(%s,%s,%s) RETURNING expires_at",
-            (uuid4(), oid, rider),
+            "INSERT INTO offers(id,order_id,rider_id,surge) VALUES(%s,%s,%s,%s) RETURNING expires_at",
+            (uuid4(), oid, rider, surge),
         )
         expiry = (await cur.fetchone())["expires_at"]
         await cur.execute(

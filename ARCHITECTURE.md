@@ -106,6 +106,11 @@ Tracking and support share a query for order fields, pickup geography, last ride
 
 Support checks ownership before any external request. A local bag-of-words model uses smoothed token frequencies from small example sets. An optional model may choose one of three tool names. Provider text and arguments never enter SQL or set facts. The selected tool runs first, then the remaining tools supply structured evidence. The server formats the response. Admin analytics uses the same delay classifier across active orders, so aggregation cost grows with the active set. The dashboard is a point-in-time view.
 
-## Planned work
 
-Day 5 covers load testing, optional bonuses and release verification.
+## Day 5 dispatch policies
+
+A restaurant with three or more unassigned READY orders triggers a second search up to twice the base radius if the primary search finds no rider. Rate, freshness and capacity constraints are unchanged. The offer records whether this expanded search was used. Demand is per restaurant, not a city-wide forecast.
+
+Migration 005 defines a view of pairs with the same restaurant, one capacity-two rider, two active assignments and destinations within one kilometre of each other. Among equally distant candidates, an existing compatible READY assignment wins a tie. Both orders retain independent state transitions. The dashboard suggests oldest order first. A second stop's estimate includes the first destination while both are active. This sequence is advisory and does not enforce physical delivery order.
+
+The token buckets in app/limits.py refill using a monotonic clock. They are scoped to a single process and reset at restart. Use a shared limiter or gateway for a multi-instance deployment. Each additional instance needs pool capacity plus one LISTEN connection. Dispatch workers can share PostgreSQL because claims and updates use database locks. Partition or archive terminal event history and aggregate analytics incrementally if admin queries become expensive.

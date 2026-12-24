@@ -17,6 +17,7 @@ from starlette.exceptions import HTTPException as HTTPError
 from . import dispatch, orders, payments, riders, support, tracking
 from .actors import router
 from .auth import secret
+from .limits import Limits
 
 WEB = Path(__file__).resolve().parent.parent / "web"
 log = logging.getLogger("uvicorn.error")
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI):
     ) as pool:
         await pool.wait(timeout=10)
         app.state.pool = pool
+        app.state.limits = Limits()
         app.state.heartbeat = time.monotonic()
         app.state.gateway = tracking.Gateway()
         tasks = [
@@ -56,9 +58,11 @@ class Envelope(BaseModel):
 
 app = FastAPI(
     title="Tomato Live",
-    version="0.4.0",
+    version="0.5.0",
     lifespan=lifespan,
-    responses={n: {"model": Envelope} for n in [401, 403, 404, 409, 422, 500, 503]},
+    responses={
+        n: {"model": Envelope} for n in [401, 403, 404, 409, 422, 429, 500, 503]
+    },
 )
 app.include_router(router)
 app.include_router(orders.router)
@@ -76,6 +80,7 @@ def failure(request, status, message):
         404: "not_found",
         405: "method_not_allowed",
         409: "conflict",
+        429: "rate_limited",
         422: "validation_error",
         500: "internal_error",
         503: "unavailable",
@@ -113,7 +118,10 @@ async def trace(request: Request, call_next):
 
 @app.exception_handler(HTTPError)
 async def http_error(request: Request, exc: HTTPError):
-    return failure(request, exc.status_code, exc.detail)
+    response = failure(request, exc.status_code, exc.detail)
+    if exc.headers:
+        response.headers.update(exc.headers)
+    return response
 
 
 @app.exception_handler(RequestValidationError)

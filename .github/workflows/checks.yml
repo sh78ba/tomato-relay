@@ -25,7 +25,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
-      - run: python -m ruff check --select E4,E7,E9,F,I,UP --target-version py312 app migrations tests setup_env.py
+      - run: python -m ruff check --select E4,E7,E9,F,I,UP --target-version py312 app migrations tests setup_env.py simulator.py
       - run: python -m mypy app
       - run: python -m alembic upgrade head
       - run: JWT_SECRET=$(openssl rand -hex 48) python -m pytest -q -o asyncio_default_fixture_loop_scope=function

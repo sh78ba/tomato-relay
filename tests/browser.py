@@ -31,6 +31,18 @@ with sync_playwright() as p:
         page.get_by_role("button", name="Customer").click()
         expect(page.locator("article p")).to_have_text("READY · Paid")
         page.get_by_role("button", name="Rider").click()
+        if width == 1280 and os.getenv("TEST_OFFER_EXPIRY"):
+            first = page.locator("[data-expiry]")
+            expect(first).to_be_visible(timeout=10000)
+            expiry = first.get_attribute("data-expiry")
+            page.wait_for_function(
+                """old => {
+                const timer=document.querySelector('[data-expiry]');
+                return timer && Number(timer.dataset.expiry)>Number(old);
+            }""",
+                arg=expiry,
+                timeout=43000,
+            )
         page.get_by_role("button", name="Accept offer").click(timeout=10000)
         expect(page.locator("#riderPin")).to_be_visible()
         expect(page.locator("#eta")).to_contain_text("min")

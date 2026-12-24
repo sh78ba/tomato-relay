@@ -235,7 +235,7 @@ function riderWorkspace(account, turn) {
     const row = document.createElement('article');
     const info = document.createElement('div');
     const name = document.createElement('strong');
-    name.textContent = (offer ? 'New offer' : 'Delivery') + ' · #' + id.slice(0,8);
+    name.textContent = (offer ? (item.surge ? 'Surge offer' : 'New offer') : item.stop_number ? 'Route stop '+item.stop_number : 'Delivery') + ' · #' + id.slice(0,8);
     const detail = document.createElement('p');
     if (offer) detail.dataset.expiry = Date.parse(item.expires_at);
     else detail.textContent = pickup ? 'Collect from Tomato Kitchen' :
@@ -259,6 +259,10 @@ function riderWorkspace(account, turn) {
       if (action) await action();
       const state = await api(base + '/dashboard',{headers});
       if (turn !== generation) return;
+      for (const stop of state.route) {
+        const order = state.orders.find(o => o.id === stop.order_id);
+        if (order) order.stop_number = stop.stop_number;
+      }
       destination = state.orders.find(order => order.status === 'PICKED_UP')?.dropoff || {lat:12.97,lng:77.59};
       serverOffset = Date.parse(state.server_time)-Date.now();
       find('availability').textContent = (state.online ? 'Online' : 'Offline') + ' · ' +

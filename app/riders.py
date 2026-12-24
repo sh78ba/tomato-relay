@@ -67,13 +67,21 @@ async def dashboard(id: UUID, user: User, request: Request):
             (id,),
         )
         state = await cur.fetchone()
-        await cur.execute("SELECT id AS offer_id,order_id,expires_at" + PENDING, (id,))
+        await cur.execute(
+            "SELECT id AS offer_id,order_id,expires_at,surge" + PENDING, (id,)
+        )
         state["offers"] = await cur.fetchall()
         await cur.execute(
             "SELECT * FROM orders WHERE rider_id=%s AND status IN ('READY','PICKED_UP') ORDER BY created_at",
             (id,),
         )
         state["orders"] = [view(row) for row in await cur.fetchall()]
+        await cur.execute(
+            """SELECT p.order_id,p.stop_number FROM paired_stops p
+          JOIN orders o ON o.id=p.order_id WHERE o.rider_id=%s ORDER BY p.stop_number""",
+            (id,),
+        )
+        state["route"] = await cur.fetchall()
         return state
 
 

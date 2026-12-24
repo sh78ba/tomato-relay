@@ -1,6 +1,6 @@
 # Tomato Live
 
-A food delivery backend with a browser demo. Days 1–4 implement identity, evaluation fixtures, checkout, payments, order transitions, rider GPS ingestion asynchronous dispatch, live customer tracking, tool-based support and admin analytics. The header illustration is static. The interactive tracker opens below the demo after checkout. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
+A food delivery backend with a browser demo. Days 1–5 implement identity, evaluation fixtures, checkout, payments, order transitions, rider GPS ingestion asynchronous dispatch, live customer tracking, tool-based support and admin analytics. The header illustration is static. The interactive tracker opens below the demo after checkout. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
 
 ## Start locally
 
@@ -115,6 +115,22 @@ Open **Ops** and paste the privately issued admin token to load a snapshot. GET 
 
 Delay reasons are observations against stage thresholds. The thresholds are 5 minutes from payment to acceptance, 20 minutes for preparation, 2 minutes waiting for assignment, 10 minutes for pickup after assignment and 30 minutes in transit. Stale GPS takes precedence after 60 seconds. Awaiting payment, within-threshold, missing evidence and closed orders have separate labels. A label does not establish a cause such as traffic.
 
+## Simulator and bonus features
+
+With the local API running and the Python environment activated, run the following commands separately. Only load-test an isolated instance you control. Each profile provisions fresh synthetic actors, signs payments using PAYMENT_WEBHOOK_SECRET, moves riders every five seconds, polls offers, completes deliveries and samples one SSE stream per ten orders. Fixtures and order history remain in the database.
+
+```sh
+python simulator.py --audit
+python simulator.py --orders 300 --riders 100 --seconds 120 --audit
+python simulator.py --orders 6 --riders 2 --seconds 2 --hold --audit
+```
+
+The default creates 200 orders with 100 riders over 40 seconds. The second profile spreads 300 submissions over two minutes and then drains. The third holds four slots full before allowing deliveries. Use --url for another controlled instance. Omit --audit unless DATABASE_URL points to that same database. Audit replays committed assignment and delivery events and checks rider capacity. See [benchmark evidence](BENCHMARK.md) and [walkthrough notes](WALKTHROUGH.md).
+
+- **Batching** combines two active orders from the same pickup when drop-offs are within 1 km and capacity is two. Create and pay for two orders to the same address, mark both ready and accept both. The rider dashboard shows suggested route stops. Delivery order is advisory.
+- **Surge** doubles the default 5 km search radius when three or more READY orders await assignment at one restaurant and no nearby candidate is available. The rider dashboard identifies expanded offers.
+- **Rate limits** use token buckets per process. Per-minute refill and burst sizes are 60 for actor creation by IP, 120 for GPS per identity, 600 for rider polling, 30 for support and 2400 for other authenticated calls. A rejected request receives HTTP 429 with Retry-After. Limits reset on restart.
+
 ## Development checks
 
 With the local database running and Python 3.12 installed, run these commands from the project root. The Docker build installs only the application section of requirements.txt. Keep the development tools below the `# Development only` marker. Use a dedicated development database because tests insert demo fixtures.
@@ -124,7 +140,7 @@ python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m alembic upgrade head
-python -m ruff check --select E4,E7,E9,F,I,UP --target-version py312 app migrations tests setup_env.py
+python -m ruff check --select E4,E7,E9,F,I,UP --target-version py312 app migrations tests setup_env.py simulator.py
 python -m mypy app
 python -m pytest -q -o asyncio_default_fixture_loop_scope=function
 python -m playwright install chromium
@@ -137,6 +153,12 @@ The API suite includes a real 30-second expiry test and concurrent worker checks
 
 Build the Dockerfile and run one persistent service connected to an isolated PostgreSQL database with PostGIS enabled. Provide DATABASE_URL as a postgresql:// URL, JWT_SECRET as a random secret of at least 32 characters and ENABLE_EVAL=true on the competition deployment. Keep evaluation disabled elsewhere. The hook is public when enabled. Use only synthetic data. Set PAYMENT_WEBHOOK_SECRET to the exact value from the competition dashboard in the hosting environment. The application listens on PORT or 8000 and runs Alembic before starting. Configure HTTPS and /ready health checks. Verify the browser flow and /docs in incognito after deployment. Public hosting and uptime checks are pending.
 
+### Render option
+
+1. Connect the public GitHub repository after pushing the tested revision. Create an always-on [Docker web service](https://render.com/docs/docker) and a persistent [PostGIS-capable PostgreSQL database](https://render.com/docs/postgresql-extensions) in the same region. Review costs before provisioning. The [free tier](https://render.com/docs/free) sleeps and its database expires after 30 days.
+2. Set the private database URL and the variables above in the hosting dashboard. Use a direct, session-capable connection for LISTEN. Generate a fresh JWT_SECRET with `openssl rand -hex 48`. The Docker start command applies migrations. No separate queue service is necessary.
+3. Use /ready for the platform health check. Keep at least one instance running through 31 January 2027. Check /docs, the order flow, valid and invalid signatures, SSE updates with curl -N, and both support questions on the public host. Enable uptime alerts. Retain the previous image and a database backup for rollback.
+
 ## AI usage log
 
 | Stage | Assistance | Verification |
@@ -146,3 +168,4 @@ Build the Dockerfile and run one persistent service connected to an isolated Pos
 | Day 2 | Codex implemented checkout, payment verification, transition history, UI and tests | Local concurrency tests, two browser widths and API restart persistence verified. Public deployment pending |
 | Day 3 | Codex implemented the spatial search, queue consumer, reservation and acceptance transactions, rider dashboard and race tests | Real PostgreSQL contention, delayed acceptance, container restart and browser delivery checks. Public testing pending |
 | Day 4 | Codex implemented the SSE gateway, ETA, map, local intent model, optional provider integration, support tools and analytics | Local socket and browser tests, including cross-customer isolation, GPS loss and unavailable tiles. Provider responses simulated. Public proxy verification pending |
+| Day 5 | Codex implemented the workload simulator, bonus policies, tests and release notes | Local benchmark, clean database migration and regression evidence in BENCHMARK.md. Personal review and public deployment remain pending |

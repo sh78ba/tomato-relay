@@ -51,13 +51,13 @@ class Gateway:
 
 # The state timestamp comes from durable order history, independent of GPS pings.
 FACTS = """
-SELECT o.id,o.customer_id,o.status,o.rider_id,o.paid_at,o.created_at,o.dropoff,
+SELECT p.stop_number,p.other_stop,o.id,o.customer_id,o.status,o.rider_id,o.paid_at,o.created_at,o.dropoff,
   statement_timestamp() AS observed_at,r.last_seen,
   ST_Y(shop.position::geometry) AS shop_lat, ST_X(shop.position::geometry) AS shop_lng,
   ST_Y(r.position::geometry) AS lat, ST_X(r.position::geometry) AS lng,
   (SELECT max(occurred_at) FROM order_events WHERE order_id=o.id AND kind=o.status) AS since,
   (SELECT max(occurred_at) FROM order_events WHERE order_id=o.id AND kind='ASSIGNED') AS assigned_at
-FROM orders o JOIN actors shop ON shop.id=o.restaurant_id LEFT JOIN actors r ON r.id=o.rider_id
+FROM orders o JOIN actors shop ON shop.id=o.restaurant_id LEFT JOIN actors r ON r.id=o.rider_id LEFT JOIN paired_stops p ON p.order_id=o.id
 """
 
 
@@ -102,13 +102,21 @@ def snapshot(row):
     eta = None
     if active and not offline and row["lat"] is not None:
         location = {"lat": row["lat"], "lng": row["lng"]}
+        via = row.get("other_stop") if row.get("stop_number") == 2 else None
+
+        def remaining(start):
+            if via:
+                return distance(start, via) + distance(via, row["dropoff"])
+            return distance(start, row["dropoff"])
+
         if status == "PICKED_UP":
-            eta = math.ceil(distance(location, row["dropoff"]) * 3600 / SPEED)
+            eta = math.ceil(remaining(location) * 3600 / SPEED)
         elif shop:
-            km = distance(location, shop) + distance(shop, row["dropoff"])
+            km = distance(location, shop) + remaining(shop)
             eta = math.ceil(km * 3600 / SPEED) + HANDLING
     return dict(
         order_id=row["id"],
+        stop_number=row.get("stop_number"),
         status=status,
         paid=bool(row["paid_at"]),
         pickup=shop,

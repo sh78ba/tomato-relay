@@ -111,10 +111,13 @@ If time runs short, defer batching and surge first. Protect the required API, wo
 
 ### Day 5 · 25 Dec · Load, bonus and documentation
 
-- [ ] Run Playwright browser tests on mobile and desktop widths. Complete the demo from checkout through delivery, including expiry, reconnect, denied admin access and a failed map request.
-- [ ] Build the G2 simulator in Python with asyncio and HTTPX and run both workload profiles below. Fix correctness issues before optimizing. Save a sanitized report with commit, environment, timings and invariant counts.
-- [ ] Add rate limits first. Attempt batching and surge only if mandatory tests stay green. Re-run live tests with bonuses enabled.
+- [x] Run Playwright browser tests on mobile and desktop widths. Complete the demo from checkout through delivery, including expiry, reconnect, denied admin access and a failed map request.
+- [x] Build the G2 simulator in Python with asyncio and HTTPX and run both workload profiles below. Fix correctness issues before optimizing. Save a sanitized report with commit, environment, timings and invariant counts.
+- [x] Implement and locally verify rate limits, two-stop routing and surge-aware dispatch.
+- [ ] Repeat against the public deployment.
 - [ ] Complete docs, check setup from a fresh clone, audit tracked files and Git history for secrets, rehearse the walkthrough and draft three submission lines from verified features.
+
+**Local release record** [Benchmark results](BENCHMARK.md) and [walkthrough rehearsal and submission draft](WALKTHROUGH.md) are ready. The public repository was created on 21 December. Commits currently span 21–23 December. Keep recording genuine review and deployment work on later days. Public deployment, repeat checks against the public host and personal rehearsal remain open.
 
 **Exit test** All mandatory checks pass on the live URL. Record any limitations accurately. Keep a known-good deployment available for rollback.
 
@@ -183,12 +186,12 @@ Exact fixture and payment shapes, with example values replacing placeholders. Th
 
 ## 5. Load tests, scores and bonus priorities
 
-- [ ] G2 default run creates 200 orders and 100 moving riders. Use reproducible coordinates, JWTs, five-second pings, signed payments, restaurant transitions, offer polling, acceptance, tracking and delivery.
-- [ ] Evaluation run creates 300 orders over 120 seconds with 100 riders. At capacity two only 200 can be active at once. Complete deliveries to recycle slots, then drain the queue. Separately hold all slots full and verify excess orders wait safely. Isolate fixtures between runs.
-- [ ] Report attempted, successful, rejected and timed-out requests, unassigned backlog, p50/p95 offer latency, ping latency, stream lag and peak active load per rider. Target first offer within a few seconds when eligible capacity exists. Require zero double assignments, over-capacity incidents and unauthorized stream events. Inspect spatial query plans and database connection use. The evaluation workload implies about 20 pings per second, separate from order traffic.
-- [ ] Bonus 1 · Apply per-identity limits with separate allowances for location, offer polling and support. Use IP limits for public fixture creation. Test 429 and Retry-After without throttling normal evaluation traffic.
-- [ ] Bonus 2 · For capacity two, prefer compatible pickups and drop-offs within a documented detour limit among equally near candidates. Demonstrate two distinct orders, one route, correct ETA per stop and rejection of a third.
-- [ ] Bonus 3 · Expand search radius in measured high-demand zones when the initial radius has no eligible rider. Preserve nearest-first selection and hard capacity limits. Test normal and surge conditions. Treat the advertised +30 as a bonus category, with no assumed per-feature award.
+- [x] G2 default run creates 200 orders and 100 moving riders. Use reproducible coordinates, JWTs, five-second pings, signed payments, restaurant transitions, offer polling, acceptance, tracking and delivery.
+- [x] Evaluation run creates 300 orders over 120 seconds with 100 riders. At capacity two only 200 can be active at once. Complete deliveries to recycle slots, then drain the queue. Separately hold all slots full and verify excess orders wait safely. Isolate fixtures between runs.
+- [x] Report attempted, successful, rejected and timed-out requests, unassigned backlog, p50/p95 offer latency, ping latency, stream lag and peak active load per rider. Target first offer within a few seconds when eligible capacity exists. Require zero double assignments, over-capacity incidents and unauthorized stream events. Inspect spatial query plans and database connection use. The evaluation workload implies about 20 pings per second, separate from order traffic.
+- [x] Bonus 1 · Apply per-identity limits with separate allowances for location, offer polling and support. Use IP limits for public fixture creation. Test 429 and Retry-After without throttling normal evaluation traffic.
+- [x] Bonus 2 · For capacity two, prefer compatible pickups and drop-offs within a documented detour limit among equally near candidates. Demonstrate two distinct orders, one route, correct ETA per stop and rejection of a third.
+- [x] Bonus 3 · Expand search radius in measured high-demand zones when the initial radius has no eligible rider. Preserve nearest-first selection and hard capacity limits. Test normal and surge conditions. Treat the advertised +30 as a bonus category, with no assumed per-feature award.
 
 | Project area | Points | Evidence to keep |
 | --- | ---: | --- |
@@ -209,4 +212,4 @@ Exact fixture and payment shapes, with example values replacing placeholders. Th
 - [ ] Prepare exactly three lines within 600 characters covering the implemented flow, concurrency guarantee and measured live evidence. Verify both URLs and only attest to work personally understood before locking the submission.
 - [ ] Rehearse one 20-minute walkthrough with camera and mic ready. Spend 3 minutes on architecture, 5 on a live order, 5 on locks and expiry, 3 on location scaling and SSE, 2 on grounded support and 2 on a real bug and AI review. Be able to point to the SQL and tests behind each claim.
 
-**Day 1 local evidence** Python 3.12, PostGIS 16-3.5 image, Alembic upgrade, Docker Compose startup, readiness check, 10 API tests, Ruff, mypy and Chrome at 1280 and 390 pixels passed. CI is configured. Public GitHub, hosted checks and personal review remain pending. Verify worker heartbeat and proxy streaming when the worker and SSE are implemented on Days 3 and 4.
+**Day 1 local evidence at the time** Python 3.12, PostGIS 16-3.5 image, Alembic upgrade, Docker Compose startup, readiness check, 10 API tests, Ruff, mypy and Chrome at 1280 and 390 pixels passed. CI is configured. Public GitHub, hosted checks and personal review remain pending. Verify worker heartbeat and proxy streaming when the worker and SSE are implemented on Days 3 and 4.
