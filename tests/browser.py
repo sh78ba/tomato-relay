@@ -64,7 +64,27 @@ with sync_playwright() as p:
                 page.context.set_offline(False)
             expect(page.locator("#connection")).to_have_text("Live", timeout=10000)
             expect(page.locator("#riderPin")).to_be_visible()
-        page.get_by_role("button", name="Mark delivered").click()
+        # Hold a dashboard poll open while the rider confirms delivery.
+        deliver = page.get_by_role("button", name="Mark delivered")
+        expect(deliver).to_be_visible()
+        page.evaluate("""() => {
+            const original = window.fetch;
+            window.fetch = (url, options) => {
+                if (String(url).endsWith('/dashboard')) {
+                    window.fetch = original;
+                    return new Promise(resolve => {
+                        window.resumePoll = () => resolve(original(url, options));
+                    });
+                }
+                return original(url, options);
+            };
+        }""")
+        page.wait_for_function("() => Boolean(window.resumePoll)")
+        try:
+            with page.expect_request("**/orders/*/status", timeout=5000):
+                deliver.click()
+        finally:
+            page.evaluate("window.resumePoll()")
         expect(page.locator("#feedback")).to_contain_text("Delivery complete")
         page.get_by_role("button", name="Customer").click()
         expect(page.locator("article p")).to_have_text("DELIVERED · Paid")

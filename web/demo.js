@@ -218,7 +218,7 @@ function riderWorkspace(account, turn) {
   find('toggleGPS').disabled = false;
   const base = '/api/riders/' + account.id;
   const headers = {Authorization:'Bearer ' + account.token};
-  let busy = false;
+  let activeRequest = null;
   let serverOffset = 0;
   let message = '';
   function tick() {
@@ -253,12 +253,15 @@ function riderWorkspace(account, turn) {
     return row;
   }
   async function update(action) {
-    if (busy || turn !== generation) return;
-    busy = true;
+    // A rider click supersedes an old poll. Never overlap two mutations.
+    if (turn !== generation || (activeRequest && (!action || activeRequest.action))) return;
+    const request = {action};
+    activeRequest = request;
+    if (action) find('feedback').textContent = 'Updating…';
     try {
       if (action) await action();
       const state = await api(base + '/dashboard',{headers});
-      if (turn !== generation) return;
+      if (turn !== generation || activeRequest !== request) return;
       for (const stop of state.route) {
         const order = state.orders.find(o => o.id === stop.order_id);
         if (order) order.stop_number = stop.stop_number;
@@ -272,9 +275,9 @@ function riderWorkspace(account, turn) {
       find('feedback').textContent = message || (rows.length ? '' : 'Waiting for a ready order.');
       tick();
     } catch (error) {
-      if (turn === generation) find('feedback').textContent = error.message;
+      if (turn === generation && activeRequest === request) find('feedback').textContent = error.message;
     } finally {
-      busy = false;
+      if (activeRequest === request) activeRequest = null;
     }
   }
   find('reload').onclick = () => update();

@@ -1,8 +1,10 @@
 # Tomato Live
 
-A food delivery backend with a browser demo. Days 1–5 implement identity, evaluation fixtures, checkout, payments, order transitions, rider GPS ingestion asynchronous dispatch, live customer tracking, tool-based support and admin analytics. The header illustration is static. The interactive tracker opens below the demo after checkout. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
+[Live demo](https://tomato-relay.vercel.app/) · [API docs](https://tomato-relay.vercel.app/docs) · [Readiness](https://tomato-relay.vercel.app/ready)
 
-**Deployment modes** Docker uses a persistent worker and PostgreSQL notifications. [Vercel with Neon](#vercel-with-neon) uses push queues, database-backed rate limits and bounded tracking streams. API paths and actor roles are identical. No hosted URL has been verified yet.
+A food delivery backend with a browser demo. Days 1–5 implement identity, evaluation fixtures, checkout, payments, order transitions, rider GPS ingestion, asynchronous dispatch, live customer tracking, tool-based support and admin analytics. The header illustration is static. The interactive tracker opens below the demo after checkout. See [the build plan](PLAN.md) and [architecture](ARCHITECTURE.md).
+
+**Deployment modes** Docker uses a persistent worker and PostgreSQL notifications. [Vercel with Neon](#vercel-with-neon) uses push queues, database-backed rate limits and bounded tracking streams. API paths and actor roles are identical.
 
 ## Start locally
 
@@ -158,7 +160,7 @@ The API suite includes a real 30-second expiry test and concurrent worker checks
 
 ### Vercel with Neon
 
-1. Use a fresh [Neon Postgres project with PostGIS support](https://neon.com/docs/extensions/postgis). Use the database owner for the first migration. Choose a nearby function and database region. Obtain both [pooled and direct connection strings](https://neon.com/docs/connect/connection-pooling) for the same database and retain TLS settings.
+1. Use a fresh [Neon Postgres project with PostGIS support](https://neon.com/docs/extensions/postgis). Use the database owner for the first migration. The repository sets Vercel Functions to Singapore (sin1) to match Neon. If you choose another database region, update regions in vercel.json and redeploy. Obtain both [pooled and direct connection strings](https://neon.com/docs/connect/connection-pooling) for the same database and retain TLS settings.
 2. Import the repository root into Vercel as FastAPI. Configure these **server-side environment variables before the first build**. Keep test data separate from production systems. Isolate preview deployments in their own database or disable preview builds. Every build runs migrations.
 3. Deploy with the checked-in vercel.json settings. The install command reads the application section of requirements.txt. Python 3.12 is pinned in .python-version. pyproject.toml contains only the FastAPI entrypoint and [Python queue subscriber registration](https://vercel.com/docs/queues/python-sdk). No lockfile is required.
 4. Confirm the deployment shows the FastAPI function and a queue consumer for tomato-dispatch. Use the normal Vercel queue identity for the deployed project. No queue keys belong in the browser. Use /health for periodic liveness checks. /ready explicitly checks PostgreSQL and can wake Neon. Avoid automated database keep-alives.
@@ -186,7 +188,7 @@ python simulator.py --url http://127.0.0.1:8127 --orders 300 --riders 100 --seco
 
 ### Persistent Docker service
 
-Build the Dockerfile and run one persistent service connected to an isolated PostgreSQL database with PostGIS enabled. Provide DATABASE_URL as a postgresql:// URL, JWT_SECRET as a random secret of at least 32 characters and ENABLE_EVAL=true on the competition deployment. Keep evaluation disabled elsewhere. The hook is public when enabled. Use only synthetic data. Set PAYMENT_WEBHOOK_SECRET to the exact value from the competition dashboard in the hosting environment. The application listens on PORT or 8000 and runs Alembic before starting. Configure HTTPS and /ready health checks. Verify the browser flow and /docs in incognito after deployment. Public hosting and uptime checks are pending.
+Build the Dockerfile and run one persistent service connected to an isolated PostgreSQL database with PostGIS enabled. Provide DATABASE_URL as a postgresql:// URL, JWT_SECRET as a random secret of at least 32 characters and ENABLE_EVAL=true on the competition deployment. Keep evaluation disabled elsewhere. The hook is public when enabled. Use only synthetic data. Set PAYMENT_WEBHOOK_SECRET to the exact value from the competition dashboard in the hosting environment. The application listens on PORT or 8000 and runs Alembic before starting. Configure HTTPS and /ready health checks. Verify the browser flow and /docs in incognito after deployment. The public demo uses Vercel with Neon.
 
 ### Render option
 
@@ -203,5 +205,6 @@ Build the Dockerfile and run one persistent service connected to an isolated Pos
 | Day 2 | Codex implemented checkout, payment verification, transition history, UI and tests | Local concurrency tests, two browser widths and API restart persistence verified. Public deployment pending |
 | Day 3 | Codex implemented the spatial search, queue consumer, reservation and acceptance transactions, rider dashboard and race tests | Real PostgreSQL contention, delayed acceptance, container restart and browser delivery checks. Public testing pending |
 | Day 4 | Codex implemented the SSE gateway, ETA, map, local intent model, optional provider integration, support tools and analytics | Local socket and browser tests, including cross-customer isolation, GPS loss and unavailable tiles. Provider responses simulated. Public proxy verification pending |
-| Day 5 | Codex implemented the workload simulator, bonus policies, tests and release notes | Local benchmark, clean database migration and regression evidence in BENCHMARK.md. Personal review and public deployment remain pending |
-| Vercel adaptation | Codex added private queue subscriptions, Neon connection handling, shared limits and reconnectable SSE | Local Python builder and migration, SDK emulator, browser checks and clean database tests. Hosted verification pending |
+| Day 5 | Codex implemented the workload simulator, bonus policies, tests and release notes | Local benchmark, clean database migration and regression evidence in BENCHMARK.md. Personal review remains pending |
+| Vercel adaptation | Codex added private queue subscriptions, Neon connection handling, shared limits and reconnectable SSE | Local Python builder and migration, SDK emulator, browser checks and clean database tests. Public API smoke test passed on 25 Dec 2026, including payment replay rejection, offer expiry, reassignment, support and delivery. No public load test performed |
+| Deployment review | Codex configured Singapore and fixed rider clicks during dashboard refresh | Chrome at 1280px and 390px passed against the live API with the patched script loaded locally and extended timeouts. Verify region and latency after deployment |
